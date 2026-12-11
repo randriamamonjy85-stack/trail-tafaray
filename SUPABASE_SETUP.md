@@ -24,7 +24,7 @@ Dans Supabase → SQL Editor → collez et exécutez le contenu de `supabase/sch
 
 ## 5. Admin
 Une fois déployé :
-- `/admin` → connexion
+- Utilisez l'URL privée communiquée aux administrateurs pour vous connecter.
 - Vous pourrez gérer inscriptions, contenu, visibilité des modules, partenaires, actualités, résultats et export TMH.
 
 Le mot de passe admin temporaire sera remplacé par l’authentification Supabase.

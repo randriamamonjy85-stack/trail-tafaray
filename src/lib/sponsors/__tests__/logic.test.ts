@@ -23,8 +23,10 @@ describe("isSponsorExcludedPath", () => {
   it("exclut inscription, admin, certificat", () => {
     expect(isSponsorExcludedPath("/inscription")).toBe(true);
     expect(isSponsorExcludedPath("/inscription?course=x")).toBe(true);
-    expect(isSponsorExcludedPath("/admin")).toBe(true);
-    expect(isSponsorExcludedPath("/admin/foo")).toBe(true);
+    expect(isSponsorExcludedPath("/S-Admin-TMH")).toBe(true);
+    expect(isSponsorExcludedPath("/S-Admin-TMH/foo")).toBe(true);
+    expect(isSponsorExcludedPath("/S-Admin-TMH?tab=certificats")).toBe(true);
+    expect(isSponsorExcludedPath("/api/admin/me")).toBe(true);
     expect(isSponsorExcludedPath("/certificat")).toBe(true);
     expect(isSponsorExcludedPath("/certificats")).toBe(true);
   });
@@ -32,6 +34,7 @@ describe("isSponsorExcludedPath", () => {
     expect(isSponsorExcludedPath("/")).toBe(false);
     expect(isSponsorExcludedPath("/partenaires")).toBe(false);
     expect(isSponsorExcludedPath("/courses")).toBe(false);
+    expect(isSponsorExcludedPath("/S-Admin-TMH-autre")).toBe(false);
   });
 });
 

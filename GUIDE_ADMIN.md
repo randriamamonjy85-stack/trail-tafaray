@@ -2,8 +2,10 @@
 
 Ce document indique **où modifier chaque élément** du site, sans toucher au code.
 
-Connexion admin : `https://VOTRE-SITE.vercel.app/admin`  
-(compte créé dans Supabase → Authentication → Users)
+Connexion admin : utilisez l'URL privée communiquée aux administrateurs
+(compte créé dans Supabase → Authentication → Users).
+
+L'URL privée ne remplace pas l'authentification ni la vérification des droits administrateur.
 
 ## Certificats finisher
 

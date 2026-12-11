@@ -18,14 +18,14 @@ export type SponsorRecord = {
 /** Pages où le pop-up et la bande ne doivent pas apparaître. */
 export const SPONSOR_EXCLUDED_PATHS = [
   "/inscription",
-  "/admin",
+  "/S-Admin-TMH",
   "/certificat",
   "/certificats",
 ] as const;
 
 export function isSponsorExcludedPath(pathname: string): boolean {
   const p = (pathname || "/").split("?")[0].replace(/\/$/, "") || "/";
-  if (p === "/admin" || p.startsWith("/admin/")) return true;
+  if (p === "/S-Admin-TMH" || p.startsWith("/S-Admin-TMH/")) return true;
   if (p === "/inscription" || p.startsWith("/inscription/")) return true;
   if (p === "/certificat" || p.startsWith("/certificat/")) return true;
   if (p === "/certificats" || p.startsWith("/certificats/")) return true;

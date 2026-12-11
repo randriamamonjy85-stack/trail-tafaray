@@ -24,7 +24,7 @@ Polices et PDF
 Admin et sécurité
 
 - `src/lib/admin-allowlist.ts` et `src/lib/supabase/require-admin.ts` — si `ADMIN_EMAILS` (ou `ADMIN_EMAIL`) est vide, personne n'est admin.
-- `src/app/api/admin/me/route.ts` et `src/app/admin/page.tsx` — l'écran admin appelle cette route. Onglet Certificats ajouté au type `Tab`. L'import JSON des anciens résultats est retiré de l'écran.
+- `src/app/api/admin/me/route.ts` et la page d'administration — l'écran admin appelle cette route. Onglet Certificats ajouté au type `Tab`. L'import JSON des anciens résultats est retiré de l'écran.
 - `src/app/api/results/route.ts` et `src/app/api/results/results-route.ts` — `POST /api/results` répond 410. La lecture publique de l'ancienne table `resultats` ne change pas.
 - `src/app/api/admin/certificats/route.ts` et `src/components/admin/CertificatsAdmin.tsx` — comparaison côte à côte (aperçu du site / PDF TMH) avec le coureur fictif Aina RABE, case à cocher obligatoire avant confirmation, décalages de secours.
 - `src/app/api/certificat/lookup/route.ts` et `src/app/api/certificat/pdf/route.ts` — limite d'essais via Supabase (repli mémoire si la migration n'est pas encore passée).
@@ -119,7 +119,7 @@ Ajouter un espace publicité sponsors : admin CRUD, pop-up (une fois par visite)
 ## Fichiers modifiés
 
 - `src/app/layout.tsx` — `SponsorsPublic` (pop-up + bande ; exclus inscription / admin / certificat).
-- `src/app/admin/page.tsx` — onglet **Sponsors**.
+- Page d'administration — onglet **Sponsors**.
 - `package.json` — script `test:sponsors`.
 
 ## Ce qui n’a pas changé

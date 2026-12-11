@@ -24,7 +24,7 @@ cp .env.local.example .env.local
 npm run dev
 ```
 - Site : http://localhost:3000
-- Admin : http://localhost:3000/admin
+- Admin : utilisez l'URL privée communiquée aux administrateurs.
 
 ## Production (Vercel)
 1. Pousser sur GitHub

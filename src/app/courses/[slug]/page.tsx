@@ -62,7 +62,7 @@ export default async function CourseDetailPage({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
           <div className="premium-card rounded-2xl p-5">
             <div className="text-xs uppercase tracking-[0.14em] text-stone-500 mb-1">Tarif</div>
-            <div className="font-semibold text-[#0f1b2d] text-lg">{Number(c.tarif || 0).toLocaleString("fr-MG")} Ar</div>
+            <div className="font-semibold text-[#0f1b2d] text-lg">{Number(c.tarif ?? 0).toLocaleString("fr-MG")} Ar</div>
           </div>
           <div className="premium-card rounded-2xl p-5">
             <div className="text-xs uppercase tracking-[0.14em] text-stone-500 mb-1">Départ</div>

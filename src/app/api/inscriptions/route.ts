@@ -1,22 +1,13 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminSession } from "@/lib/supabase/require-admin";
-import { generateReference, formatDate } from "@/lib/types";
+import { COURSES, generateReference, formatDate } from "@/lib/types";
 import {
   computeCategory,
   parseDateNaissance,
   type CategoryRule,
 } from "@/lib/categories-engine";
 import { rateLimit } from "@/lib/rate-limit";
-
-const COURSE_TARIF_KEYS: Record<string, string> = {
-  "Zaza Tafaray": "tarif_zaza",
-  "Trail Découverte": "tarif_decouverte",
-  "Trail Endurance": "tarif_endurance",
-  "Trail Intense": "tarif_intense",
-  "VTT BEKA": "tarif_vtt",
-  "Duathlon Nature": "tarif_duathlon",
-};
 
 function sanitizeText(v: unknown, max = 200): string {
   return String(v ?? "")
@@ -163,8 +154,25 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Genre invalide." }, { status: 400 });
     }
 
-    if (!Object.keys(COURSE_TARIF_KEYS).includes(course)) {
+    if (!COURSES.some((name) => name === course)) {
       return NextResponse.json({ success: false, error: "Course invalide." }, { status: 400 });
+    }
+    const { data: courseData, error: courseError } = await supabase
+      .from("courses").select("tarif").eq("nom", course).eq("active", true).maybeSingle();
+    if (courseError) {
+      console.error("[inscriptions] lecture de la course", courseError);
+      return NextResponse.json({ success: false, error: "Vérification de la course impossible." }, { status: 500 });
+    }
+    if (!courseData) {
+      return NextResponse.json({ success: false, error: "Cette course n'est plus disponible." }, { status: 400 });
+    }
+    const prixCourse = Number(courseData.tarif ?? 0);
+    if (!Number.isSafeInteger(prixCourse) || prixCourse < 0) {
+      console.error("[inscriptions] tarif de course invalide");
+      return NextResponse.json({ success: false, error: "Tarif de la course indisponible." }, { status: 500 });
+    }
+    if (typeof body.prixCourseAffiche !== "number" || body.prixCourseAffiche !== prixCourse) {
+      return NextResponse.json({ success: false, error: "Le tarif a changé ou la page est ancienne. Actualisez-la avant de vous inscrire." }, { status: 409 });
     }
 
     // Catégorie auto
@@ -186,8 +194,6 @@ export async function POST(request: Request) {
     }
 
     // Montants serveur
-    const tarifKey = COURSE_TARIF_KEYS[course];
-    const prixCourse = Number(settings?.[tarifKey] ?? 0) || 0;
     const tarifNavette = Number(settings?.tarif_navette ?? 20000) || 20000;
     const montantNavette = navette === "Oui" ? tarifNavette * placesNavette : 0;
 

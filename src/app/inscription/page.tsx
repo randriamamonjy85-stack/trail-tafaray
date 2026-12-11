@@ -13,12 +13,6 @@ import {
 
 type Settings = {
   inscriptions_ouvertes: boolean;
-  tarif_zaza: number;
-  tarif_decouverte: number;
-  tarif_endurance: number;
-  tarif_intense: number;
-  tarif_vtt: number;
-  tarif_duathlon: number;
   tarif_navette: number;
   mobile_money_mvola: string;
   mobile_money_orange: string;
@@ -41,12 +35,6 @@ type Settings = {
 
 const defaultSettings: Settings = {
   inscriptions_ouvertes: true,
-  tarif_zaza: 15000,
-  tarif_decouverte: 25000,
-  tarif_endurance: 35000,
-  tarif_intense: 45000,
-  tarif_vtt: 40000,
-  tarif_duathlon: 50000,
   tarif_navette: 20000,
   mobile_money_mvola: "",
   mobile_money_orange: "",
@@ -69,16 +57,7 @@ const defaultSettings: Settings = {
 const inputCls =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-900 shadow-sm transition-colors placeholder:text-stone-400 hover:border-stone-400 focus:border-[#1F2C3F] focus:outline-none focus:ring-4 focus:ring-[#1F2C3F]/10";
 
-function pricesFrom(s: Settings): Record<string, number> {
-  return {
-    "Zaza Tafaray": s.tarif_zaza,
-    "Trail Découverte": s.tarif_decouverte,
-    "Trail Endurance": s.tarif_endurance,
-    "Trail Intense": s.tarif_intense,
-    "VTT BEKA": s.tarif_vtt,
-    "Duathlon Nature": s.tarif_duathlon,
-  };
-}
+type InscriptionCourse = { nom: string; tarif: number };
 
 function Section({
   title,
@@ -133,6 +112,8 @@ function InscriptionForm() {
 
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [rules, setRules] = useState<CategoryRule[]>([]);
+  const [courses, setCourses] = useState<InscriptionCourse[]>([]);
+  const [coursesError, setCoursesError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -169,21 +150,38 @@ function InscriptionForm() {
     const supabase = createClient();
     (async () => {
       try {
-        const [sRes, rRes] = await Promise.all([
+        const [sRes, rRes, cRes] = await Promise.all([
           supabase.from("site_settings").select("*").eq("id", 1).single(),
           supabase.from("category_rules").select("*").eq("actif", true).order("ordre"),
+          fetch("/api/courses", { cache: "no-store" }),
         ]);
+        if (!cRes.ok) throw new Error("Chargement des courses impossible.");
+        const rows: unknown = await cRes.json();
+        if (!Array.isArray(rows)) throw new Error("Liste des courses invalide.");
+        const available: InscriptionCourse[] = [];
+        for (const row of rows) {
+          if (!row || typeof row !== "object" || typeof row.nom !== "string" ||
+              !COURSES.some((name) => name === row.nom)) continue;
+          const tarif = Number(row.tarif ?? 0);
+          if (!Number.isSafeInteger(tarif) || tarif < 0) throw new Error("Tarif de course invalide.");
+          available.push({ nom: row.nom, tarif });
+        }
+        setCourses(available);
+        setForm((previous) => available.some((course) => course.nom === previous.course) ? previous : { ...previous, course: "" });
         if (sRes.error) console.error("site_settings:", sRes.error);
         if (rRes.error) console.error("category_rules:", rRes.error);
         if (sRes.data) setSettings({ ...defaultSettings, ...sRes.data });
         if (rRes.data) setRules(rRes.data as CategoryRule[]);
+      } catch (error) {
+        console.error("[inscription] chargement", error);
+        setCoursesError("Impossible de charger les courses et leurs tarifs. Réessayez.");
       } finally {
         setLoaded(true);
       }
     })();
   }, []);
 
-  const prices = pricesFrom(settings);
+  const prices = Object.fromEntries(courses.map((course) => [course.nom, course.tarif]));
   const teeSizes = (settings.tee_sizes || "S,M,L,XL,XXL")
     .split(",")
     .map((s) => s.trim())
@@ -204,7 +202,7 @@ function InscriptionForm() {
   }, [form.dateNaissance, form.genre, form.course, rules, settings]);
 
   const totals = useMemo(() => {
-    const prixCourse = form.course ? prices[form.course] || 0 : 0;
+    const prixCourse = form.course ? prices[form.course] ?? 0 : 0;
     const places = form.navette === "Oui" ? Math.max(1, Number(form.placesNavette) || 1) : 0;
     const navette = form.navette === "Oui" ? (settings.tarif_navette || 20000) * places : 0;
     let frais = 0;
@@ -283,6 +281,7 @@ function InscriptionForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          prixCourseAffiche: totals.prixCourse,
           placesNavette: form.navette === "Oui" ? form.placesNavette : 0,
           tailleTee: showTee ? form.tailleTee : "",
         }),
@@ -314,6 +313,10 @@ function InscriptionForm() {
         Chargement...
       </div>
     );
+  }
+
+  if (coursesError) {
+    return <div role="alert" className="mx-auto max-w-3xl px-4 py-24 text-center text-red-700">{coursesError} <button type="button" className="underline" onClick={() => window.location.reload()}>Actualiser</button></div>;
   }
 
   if (!settings.inscriptions_ouvertes) {
@@ -539,7 +542,7 @@ function InscriptionForm() {
               <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
                 <p className="text-lg font-bold text-[#1F2C3F]">{form.course}</p>
                 <p className="mt-1 text-sm font-semibold text-blue-700">
-                  {(prices[form.course] || 0).toLocaleString("fr-MG")} Ar
+                  {(prices[form.course] ?? 0).toLocaleString("fr-MG")} Ar
                 </p>
                 <button
                   type="button"
@@ -557,9 +560,9 @@ function InscriptionForm() {
                 required
               >
                 <option value="">Choisir une course</option>
-                {COURSES.map((c) => (
-                  <option key={c} value={c}>
-                    {c} — {(prices[c] || 0).toLocaleString("fr-MG")} Ar
+                {courses.map((c) => (
+                  <option key={c.nom} value={c.nom}>
+                    {c.nom} — {c.tarif.toLocaleString("fr-MG")} Ar
                   </option>
                 ))}
               </select>

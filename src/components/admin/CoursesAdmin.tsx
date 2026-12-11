@@ -53,10 +53,17 @@ export default function CoursesAdmin() {
   const [list, setList] = useState<Course[]>([]);
   const [edit, setEdit] = useState<Partial<Course> | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const { data } = await supabase.from("courses").select("*").order("ordre");
-    setList((data as Course[]) || []);
+    try {
+      const response = await fetch("/api/courses?all=1", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Lecture des courses impossible.");
+      setList(data);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Lecture des courses impossible.");
+    }
   };
 
   useEffect(() => {
@@ -73,22 +80,60 @@ export default function CoursesAdmin() {
 
   const save = async () => {
     if (!edit?.nom) return alert("Nom requis");
+    const tarif = Number(edit.tarif ?? 0);
+    if (!Number.isFinite(tarif) || tarif < 0) return alert("Tarif invalide.");
     const payload = {
       ...edit,
       slug: edit.slug || slugify(edit.nom),
-      tarif: Number(edit.tarif) || 0,
+      tarif,
       ordre: Number(edit.ordre) || 0,
     };
-    if (edit.id) {
-      const { id, ...rest } = payload as Course;
-      const { error } = await supabase.from("courses").update(rest).eq("id", id);
-      if (error) return alert(error.message);
-    } else {
-      const { error } = await supabase.from("courses").insert(payload);
-      if (error) return alert(error.message);
+    setSaving(true);
+    try {
+      await mutate(edit.id ? "PATCH" : "POST", payload);
+      setEdit(null);
+      await load();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Enregistrement impossible.");
+    } finally {
+      setSaving(false);
     }
-    setEdit(null);
-    load();
+  };
+
+  const mutate = async (method: "POST" | "PATCH" | "DELETE", payload: Partial<Course>) => {
+    const response = await fetch("/api/courses", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Opération impossible.");
+  };
+
+  const toggle = async (course: Course) => {
+    setSaving(true);
+    try {
+      await mutate("PATCH", { id: course.id, active: !course.active });
+      await load();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Modification impossible.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (course: Course) => {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer définitivement la course ${course.nom} ?\n\nFermez temporairement les inscriptions et attendez la fin des envois en cours avant de supprimer la course.`)) return;
+    setSaving(true);
+    try {
+      await mutate("DELETE", { id: course.id });
+      if (edit?.id === course.id) setEdit(null);
+      await load();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Suppression impossible.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const upload = async (file: File, field: keyof Course) => {
@@ -140,13 +185,14 @@ export default function CoursesAdmin() {
                 Modifier
               </button>
               <button
-                onClick={async () => {
-                  await supabase.from("courses").update({ active: !c.active }).eq("id", c.id);
-                  load();
-                }}
-                className="text-stone-600 hover:underline"
+                onClick={() => toggle(c)}
+                disabled={saving}
+                className="text-stone-600 hover:underline disabled:opacity-50"
               >
                 {c.active ? "Désactiver" : "Activer"}
+              </button>
+              <button onClick={() => remove(c)} disabled={saving} className="text-red-700 hover:underline disabled:opacity-50">
+                Supprimer
               </button>
             </div>
           </div>
@@ -243,7 +289,7 @@ export default function CoursesAdmin() {
           <div className="flex gap-3 pt-2">
             <button
               onClick={save}
-              disabled={uploading}
+              disabled={uploading || saving}
               className="bg-[#1F2C3F] text-white px-5 py-2 rounded-full text-sm"
             >
               {uploading ? "Upload..." : "Enregistrer"}

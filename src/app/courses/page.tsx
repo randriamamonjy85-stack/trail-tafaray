@@ -4,24 +4,18 @@ import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK = [
-  { nom: "Zaza Tafaray", slug: "zaza-tafaray", distance: "5 KM", type_epreuve: "RUN", tarif: 15000, image_url: "" },
-  { nom: "Trail Découverte", slug: "trail-decouverte", distance: "12 KM", type_epreuve: "RUN", tarif: 25000, image_url: "" },
-  { nom: "Trail Endurance", slug: "trail-endurance", distance: "25 KM", type_epreuve: "RUN", tarif: 35000, image_url: "" },
-  { nom: "Trail Intense", slug: "trail-intense", distance: "35 KM", type_epreuve: "RUN", tarif: 45000, image_url: "" },
-  { nom: "VTT BEKA", slug: "vtt-beka", distance: "31 KM", type_epreuve: "BIKE", tarif: 40000, image_url: "" },
-  { nom: "Duathlon Nature", slug: "duathlon-nature", distance: "24 KM", type_epreuve: "RUN · BIKE", tarif: 50000, image_url: "" },
-];
-
 export default async function CoursesPage() {
   const settings = await getSettings();
   let courses: any[] = [];
+  let coursesError = false;
   try {
     const supabase = await createClient();
-    const { data } = await supabase.from("courses").select("*").eq("active", true).order("ordre");
-    courses = data && data.length ? data : FALLBACK;
-  } catch {
-    courses = FALLBACK;
+    const { data, error } = await supabase.from("courses").select("*").eq("active", true).order("ordre");
+    if (error) throw error;
+    courses = data ?? [];
+  } catch (error) {
+    console.error("[courses] lecture impossible", error);
+    coursesError = true;
   }
 
   return (
@@ -35,6 +29,7 @@ export default async function CoursesPage() {
         </p>
       </div>
 
+      {coursesError ? <p role="alert" className="text-stone-600">Les courses sont momentanément indisponibles.</p> : courses.length === 0 ? <p className="text-stone-600">Aucune course active pour le moment.</p> : null}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {courses.map((course) => (
           <Link
@@ -61,7 +56,7 @@ export default async function CoursesPage() {
               <p className="text-2xl font-bold text-white mb-1">{course.distance}</p>
               {course.denivele && <p className="text-sm text-stone-300 mb-2">D+ {course.denivele}</p>}
               <p className="text-base font-semibold text-[#f0c96b] mb-5">
-                {Number(course.tarif || 0).toLocaleString("fr-MG")} Ar
+                {Number(course.tarif ?? 0).toLocaleString("fr-MG")} Ar
               </p>
               <div className="flex flex-wrap gap-3">
                 <span className="inline-flex border border-white/30 bg-white/10 backdrop-blur px-4 py-2.5 rounded-full text-sm font-medium text-white">

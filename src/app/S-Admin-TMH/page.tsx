@@ -941,31 +941,10 @@ export default function AdminPage() {
             />
           </div>
 
-          <h3 className="text-lg font-semibold text-[#1F2C3F] pt-4">Tarifs (Ariary)</h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-            {(
-              [
-                ["tarif_zaza", "Zaza Tafaray"],
-                ["tarif_decouverte", "Trail Découverte"],
-                ["tarif_endurance", "Trail Endurance"],
-                ["tarif_intense", "Trail Intense"],
-                ["tarif_vtt", "VTT BEKA"],
-                ["tarif_duathlon", "Duathlon Nature"],
-              ] as const
-            ).map(([key, label]) => (
-              <div key={key}>
-                <label className="block text-xs font-medium mb-1">{label}</label>
-                <input
-                  type="number"
-                  className="w-full border border-stone-300 rounded-lg px-3 py-2"
-                  value={settings[key]}
-                  onChange={(e) =>
-                    setSettings({ ...settings, [key]: Number(e.target.value) })
-                  }
-                />
-              </div>
-            ))}
-          </div>
+          <p className="text-sm text-stone-600 pt-4">
+            Les tarifs sont gérés dans l&apos;onglet{" "}
+            <button type="button" onClick={() => setTab("courses")} className="text-[#A1532D] underline">Courses</button>.
+          </p>
 
           <h3 className="text-lg font-semibold text-[#1F2C3F] pt-4">Pages légales</h3>
           <div>

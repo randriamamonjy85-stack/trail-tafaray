@@ -56,7 +56,11 @@ L'import continue pendant la navigation entre les onglets de l'administration, m
 | **Photo** affichée sur l’accueil | Champ **image_url** (upload) |
 | Carte / profil / GPX | Champs dédiés + upload |
 | Désactiver (sans supprimer l’historique) | Bouton Activer / Désactiver |
+| Supprimer une course sans inscription | Bouton **Supprimer** après confirmation ; si des inscriptions existent, désactivez-la |
 | Fiche publique | `/courses/slug` + bouton **En savoir plus** |
+
+Le tarif de l'onglet Courses est affiché sur le site et utilisé lors de l'inscription. Après un changement de tarif, les visiteurs ayant déjà ouvert le formulaire doivent l'actualiser.
+Avant de supprimer une course, fermez temporairement les inscriptions et attendez la fin des envois en cours : la vérification des inscrits et la suppression sont deux opérations distinctes.
 
 ---
 
@@ -82,7 +86,7 @@ Règle : si l’âge du participant ne correspond à aucune ligne active pour la
 | **Image principale (hero)** | Contenu → IMAGE PRINCIPALE (URL ou upload) |
 | Date / lieu événement | Contenu |
 | Textes courses / événements | Contenu |
-| Tarifs courses (si utilisés via settings) | Contenu / Mobile Money zone tarifs selon version |
+| Tarifs courses | Admin → Courses |
 
 ---
 

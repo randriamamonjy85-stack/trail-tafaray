@@ -1,36 +1,29 @@
 import Link from "next/link";
 import Image from "next/image";
 import Countdown from "@/components/Countdown";
-import { getSettings, getTarifs } from "@/lib/settings";
+import { getSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import PartnersShowcase from "@/components/PartnersShowcase";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_COURSES = [
-  { nom: "Zaza Tafaray", slug: "zaza-tafaray", distance: "5 KM", type_epreuve: "RUN", tarif: 15000, image_url: "" },
-  { nom: "Trail Découverte", slug: "trail-decouverte", distance: "12 KM", type_epreuve: "RUN", tarif: 25000, image_url: "" },
-  { nom: "Trail Endurance", slug: "trail-endurance", distance: "25 KM", type_epreuve: "RUN", tarif: 35000, image_url: "" },
-  { nom: "Trail Intense", slug: "trail-intense", distance: "35 KM", type_epreuve: "RUN", tarif: 45000, image_url: "" },
-  { nom: "VTT BEKA", slug: "vtt-beka", distance: "31 KM", type_epreuve: "BIKE", tarif: 40000, image_url: "" },
-  { nom: "Duathlon Nature", slug: "duathlon-nature", distance: "24 KM", type_epreuve: "RUN · BIKE", tarif: 50000, image_url: "" },
-];
-
 export default async function Home() {
   const settings = await getSettings();
-  const tarifs = getTarifs(settings);
   const supabase = await createClient();
 
   let courses: any[] = [];
+  let coursesError = false;
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("courses")
       .select("*")
       .eq("active", true)
       .order("ordre");
-    courses = data && data.length ? data : FALLBACK_COURSES;
-  } catch {
-    courses = FALLBACK_COURSES;
+    if (error) throw error;
+    courses = data ?? [];
+  } catch (error) {
+    console.error("[accueil] lecture des courses impossible", error);
+    coursesError = true;
   }
 
   let partenaires: any[] = [];
@@ -170,9 +163,10 @@ export default async function Home() {
               Voir toutes les courses →
             </Link>
           </div>
+          {coursesError ? <p role="alert" className="text-stone-600">Les courses sont momentanément indisponibles.</p> : courses.length === 0 ? <p className="text-stone-600">Aucune course active pour le moment.</p> : null}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {courses.map((c) => {
-              const prix = Number(c.tarif) || tarifs[c.nom] || 0;
+              const prix = Number(c.tarif ?? 0);
               const slug = c.slug || "detail";
               return (
                 <article

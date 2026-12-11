@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { filtrerResultats, type ResultatFinisher } from "@/lib/resultats";
+import { estParticipante, filtrerResultats, type ResultatFinisher } from "@/lib/resultats";
 
 const inputClass = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800";
 
@@ -54,7 +54,7 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
               <tr key={r.id} className="border-t border-stone-100 hover:bg-stone-50">
                 <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} /></td>
                 <td className="px-[3px] sm:px-[10px] py-[7px]">{r.dossard}</td>
-                <td className="px-[3px] sm:px-[10px] py-[7px] font-medium text-[#1F2C3F]">{r.prenom} {r.nom}</td>
+                <td className={`px-[3px] sm:px-[10px] py-[7px] font-medium ${estParticipante(r) ? "text-pink-600" : "text-[#0f172a]"}`}>{r.prenom} {r.nom}</td>
                 <td className="px-[3px] sm:px-[10px] py-[7px]">{r.course}</td>
                 <td className="px-[3px] sm:px-[10px] py-[7px]">{r.categorie || "—"}</td>
                 <td className="px-[3px] sm:px-[10px] py-[7px] font-mono">{r.temps || "—"}</td>
@@ -70,8 +70,8 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
 }
 
 function Rang({ value }: { value: number | null }) {
-  const colors: Record<number, string> = { 1: "bg-amber-100 text-amber-900", 2: "bg-slate-200 text-slate-800", 3: "bg-orange-100 text-orange-900" };
-  return value !== null && colors[value]
-    ? <span className={`inline-flex rounded-full px-1 font-bold ${colors[value]}`}>{value}</span>
-    : <span>{value ?? "—"}</span>;
+  const color = value === 1 ? "font-semibold text-[#0f172a]"
+    : value === 2 || value === 3 ? "font-semibold text-[#334155]"
+      : "text-[#64748b]";
+  return <span className={`tabular-nums ${color}`}>{value ?? "—"}</span>;
 }

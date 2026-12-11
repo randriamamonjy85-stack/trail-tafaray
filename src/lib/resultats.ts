@@ -14,6 +14,10 @@ export type ResultatFinisher = {
   rang_cat: number | null;
 };
 
+export function estParticipante(row: Pick<ResultatFinisher, "sexe" | "categorie">) {
+  return row.sexe === "F" || (!row.sexe && /F$/i.test(row.categorie.trim()));
+}
+
 export function filtrerResultats(
   rows: ResultatFinisher[],
   filters: { course: string; sexe: string; categorie: string; recherche: string }

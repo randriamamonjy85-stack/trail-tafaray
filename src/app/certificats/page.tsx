@@ -43,10 +43,7 @@ export default function CertificatsPage() {
       {results.length > 0 && <p className="mt-4 text-sm text-stone-500">Les liens expirent après 5 minutes. Relancez la recherche si nécessaire.</p>}
       <ul className="mt-6 space-y-3">{results.map((r, i) => <li key={i} className="bg-white rounded-xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3">
         <span><strong>{r.prenom} {r.nom}</strong> · {r.course} · dossard {r.dossard}</span>
-        <div className="flex flex-wrap items-center gap-3">
-          <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-[#A1532D] font-semibold underline">Afficher / télécharger le PDF</a>
-          <PartageCertificat resultat={r} />
-        </div>
+        <PartageCertificat resultat={r} />
       </li>)}</ul>
     </main>
   );

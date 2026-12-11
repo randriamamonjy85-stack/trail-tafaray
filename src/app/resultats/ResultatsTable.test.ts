@@ -12,9 +12,9 @@ it("utilise les mêmes colonnes pour les en-têtes et les lignes, sans décaler 
   expect(html.match(/<col class=/g)).toHaveLength(8);
   expect(html.match(/<th scope="col"/g)).toHaveLength(8);
   expect(html.match(/<td class=/g)).toHaveLength(8);
-  expect(html).toContain("overflow-x-auto md:overflow-x-visible");
+  expect(html).toContain("overflow-x-auto md:overflow-visible");
   expect(html).not.toContain("max-h-");
-  expect(html.match(/sticky top-0 md:top-\[73px\] z-20/g)).toHaveLength(8);
+  expect(html.match(/sticky top-0 md:top-\[73px\] z-30/g)).toHaveLength(8);
 });
 
 it("maintient l’en-tête mobile sous la navigation et à l’intérieur du tableau", () => {

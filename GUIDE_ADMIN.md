@@ -7,6 +7,15 @@ Connexion admin : utilisez l'URL privée communiquée aux administrateurs
 
 L'URL privée ne remplace pas l'authentification ni la vérification des droits administrateur.
 
+## Messages de contact
+
+1. Avant le déploiement, exécuter `supabase/migrations/20261211190000_contact_messages.sql` dans le SQL Editor Supabase. La migration corrige aussi l'ancienne adresse dans les textes de `site_settings`.
+2. Les messages sont enregistrés dans Supabase et accessibles dans Admin → **Messages** : consulter, marquer comme lu, répondre par e-mail ou supprimer. Le badge est actualisé toutes les minutes.
+3. La lecture et les modifications passent uniquement par l'API après vérification de la session et de `ADMIN_EMAILS` ; une connexion Supabase ordinaire ne donne pas accès aux messages. L'insertion publique est validée et limitée, y compris pour les appels directs à Supabase.
+4. Pour recevoir une notification à `trailtafaray@gmail.com`, configurez SMTP comme décrit dans `CONFIG_GMAIL.md`, ou `RESEND_API_KEY` et un `RESEND_FROM` autorisé par Resend. Sans service configuré, ou en cas d'échec de notification, le message reste dans l'administration et le visiteur en est informé.
+
+Le limiteur de l'API utilise la fonction partagée `consume_public_rate_limit` de `supabase/migrate_certificats_securite.sql` si elle est installée, sinon un compteur mémoire par instance. Les limites des insertions directes reposent sur les en-têtes IP fournis par l'infrastructure et sur un plafond global ; elles ne remplacent pas une protection anti-bot en amont.
+
 ## Certificats finisher
 
 1. Exécuter dans l'ordre `supabase/migrations/20261211_certificats.sql`, `supabase/migrations/20261211150000_certificats_sexe.sql`, puis `supabase/migrations/20261211160000_certificats_prives.sql` dans Supabase. La dernière migration rend le bucket privé : les anciens liens publics cessent de fonctionner et l'ancien site ne peut plus afficher les PDF jusqu'au déploiement de cette version.

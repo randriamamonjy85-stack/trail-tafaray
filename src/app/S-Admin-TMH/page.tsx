@@ -12,6 +12,7 @@ import FooterAdmin from "@/components/admin/FooterAdmin";
 import CertificatsZipAdmin from "@/components/admin/CertificatsZipAdmin";
 import { useCertificatsImport } from "@/components/admin/useCertificatsImport";
 import ResultatsAdmin from "@/components/admin/ResultatsAdmin";
+import MessagesAdmin, { useMessagesAdmin } from "@/components/admin/MessagesAdmin";
 
 type Tab =
   | "inscriptions"
@@ -28,6 +29,7 @@ type Tab =
   | "audit"
   | "footer"
   | "certificats"
+  | "messages"
   | "sponsors";
 
 type Inscription = {
@@ -196,6 +198,7 @@ export default function AdminPage() {
   const adminOk = sessionKey !== "" && gate.id === sessionKey && gate.status === "ok";
   const adminDenied = sessionKey !== "" && gate.id === sessionKey && gate.status === "denied";
   const certificatsImport = useCertificatsImport(adminOk);
+  const inbox = useMessagesAdmin(adminOk);
 
   useEffect(() => {
     if (!certificatsImport.importing) return;
@@ -512,6 +515,7 @@ export default function AdminPage() {
       title: "Gestion",
       items: [
         { id: "inscriptions", label: "Inscriptions", icon: "📋" },
+        { id: "messages", label: "Messages", icon: "✉️" },
         { id: "mobile", label: "Mobile Money", icon: "💳" },
         { id: "courses", label: "Courses", icon: "🏃" },
         { id: "categories", label: "Catégories âge", icon: "🏷️" },
@@ -576,6 +580,9 @@ export default function AdminPage() {
                   >
                     <span className="text-base leading-none w-5 text-center">{item.icon}</span>
                     <span>{item.label}</span>
+                    {item.id === "messages" && inbox.unread !== null && inbox.unread > 0 && (
+                      <span className="ml-auto rounded-full bg-rose-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${inbox.unread} messages non lus`}>{inbox.unread}</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -601,7 +608,7 @@ export default function AdminPage() {
                 {navGroups.flatMap((g) =>
                   g.items.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {i.label}
+                      {i.label}{i.id === "messages" && inbox.unread ? ` (${inbox.unread})` : ""}
                     </option>
                   ))
                 )}
@@ -652,6 +659,11 @@ export default function AdminPage() {
           {message && (
             <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm">
               {message}
+            </div>
+          )}
+          {inbox.error && tab !== "messages" && (
+            <div role="alert" className="mb-4 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">
+              {inbox.error} <button type="button" onClick={() => setTab("messages")} className="underline">Voir les messages</button>
             </div>
           )}
 
@@ -1464,6 +1476,7 @@ export default function AdminPage() {
       {tab === "courses" && <CoursesAdmin />}
       {tab === "certificats" && <CertificatsZipAdmin upload={certificatsImport} />}
       {tab === "sponsors" && <SponsorsAdmin />}
+      {tab === "messages" && <MessagesAdmin inbox={inbox} />}
 
       {tab === "resultats" && (
         <ResultatsAdmin openCertificats={() => setTab("certificats")} importing={certificatsImport.importing} visible={settings.resultats_visibles} />

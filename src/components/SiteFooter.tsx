@@ -3,6 +3,7 @@ import { getSettings } from "@/lib/settings";
 export default async function SiteFooter() {
   const s = await getSettings();
   const anyS = s as any;
+  const footerEmail = anyS.footer_email?.trim() || "trailtafaray@gmail.com";
 
   return (
     <footer className="bg-[#0f1b2d] bg-[radial-gradient(700px_300px_at_80%_0%,rgba(183,121,61,0.18),transparent_60%)] text-stone-300 py-4 text-xs">
@@ -36,10 +37,10 @@ export default async function SiteFooter() {
           <div>
             <h4 className="text-white/95 font-medium mb-2">Contact</h4>
             <p className="text-stone-400">{anyS.footer_adresse || "Anjeva, Madagascar"}</p>
-            {anyS.footer_email && (
+            {footerEmail && (
               <p className="mt-2">
-                <a href={`mailto:${anyS.footer_email}`} className="hover:text-[#d9a441] transition">
-                  {anyS.footer_email}
+                <a href={`mailto:${footerEmail}`} className="hover:text-[#d9a441] transition">
+                  {footerEmail}
                 </a>
               </p>
             )}

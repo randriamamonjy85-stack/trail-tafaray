@@ -6,6 +6,7 @@ export async function sendValidationEmail(opts: {
   to: string;
   subject: string;
   text: string;
+  replyTo?: string;
 }): Promise<MailResult> {
   if (!opts.to) return { ok: false, reason: "pas d'email participant" };
 
@@ -34,6 +35,7 @@ export async function sendValidationEmail(opts: {
         to: opts.to,
         subject: opts.subject,
         text: opts.text,
+        replyTo: opts.replyTo,
       });
       return { ok: true };
     } catch (e: any) {
@@ -56,6 +58,7 @@ export async function sendValidationEmail(opts: {
           to: [opts.to],
           subject: opts.subject,
           text: opts.text,
+          reply_to: opts.replyTo,
         }),
       });
       if (!res.ok) {

@@ -30,6 +30,8 @@ Admin → Mobile Money → cocher **E-mail automatique** → Enregistrer.
 
 Quand vous **Validez** une inscription qui a un e-mail, le message part depuis **trailtafaray@gmail.com**.
 
+Ces mêmes variables activent aussi les notifications du formulaire Contact vers **trailtafaray@gmail.com**, avec l'adresse du visiteur en « Répondre à ». L'enregistrement dans Supabase reste indépendant de l'envoi d'e-mail.
+
 ## Important
 
 - N'utilisez **pas** le mot de passe Gmail normal

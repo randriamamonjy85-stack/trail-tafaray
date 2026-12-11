@@ -7,15 +7,25 @@ export type ResultatFinisher = {
   prenom: string;
   course: string;
   categorie: string;
-  sexe: "H" | "F" | null;
+  sexe: "H" | "M" | "F" | "" | null;
   temps: string;
   rang_scratch: number | null;
   rang_sexe: number | null;
   rang_cat: number | null;
 };
 
+export function detecterSexe(row: Pick<ResultatFinisher, "sexe" | "categorie">): "H" | "F" | null {
+  const sexe = row.sexe?.trim().toUpperCase();
+  if (sexe === "F") return "F";
+  if (sexe === "H" || sexe === "M") return "H";
+  const categorie = row.categorie.trim();
+  if (/F$/i.test(categorie)) return "F";
+  if (/[HG]$/i.test(categorie)) return "H";
+  return null;
+}
+
 export function estParticipante(row: Pick<ResultatFinisher, "sexe" | "categorie">) {
-  return row.sexe === "F" || (!row.sexe && /F$/i.test(row.categorie.trim()));
+  return detecterSexe(row) === "F";
 }
 
 export function filtrerResultats(
@@ -25,7 +35,7 @@ export function filtrerResultats(
   const search = normaliserNom(filters.recherche);
   return rows.filter((row) => {
     if (filters.course && row.course !== filters.course) return false;
-    if (filters.sexe && row.sexe !== filters.sexe) return false;
+    if (filters.sexe && detecterSexe(row) !== filters.sexe) return false;
     if (filters.categorie && row.categorie !== filters.categorie) return false;
     if (!search) return true;
     return [row.dossard, row.nom, row.prenom, `${row.prenom} ${row.nom}`, `${row.nom} ${row.prenom}`]

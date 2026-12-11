@@ -50,18 +50,19 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
             <tr>{["Rang", "Dossard", "Participant", "Course", "Catégorie", "Temps", "Rang H/F", "Rang Cat."].map((label) => <th key={label} scope="col" className="px-[3px] sm:px-[10px] py-[7px]">{label}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-stone-500">Aucun résultat trouvé.</td></tr> : rows.map((r) => (
-              <tr key={r.id} className="border-t border-stone-100 hover:bg-stone-50">
-                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} /></td>
+            {rows.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-stone-500">Aucun résultat trouvé.</td></tr> : rows.map((r) => {
+              const participante = estParticipante(r);
+              return <tr key={r.id} className={`border-t border-stone-100 ${participante ? "bg-pink-50/40 text-pink-600 hover:bg-pink-50" : "hover:bg-stone-50"}`}>
+                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} participante={participante} /></td>
                 <td className="px-[3px] sm:px-[10px] py-[7px]">{r.dossard}</td>
-                <td className={`px-[3px] sm:px-[10px] py-[7px] font-medium ${estParticipante(r) ? "text-pink-600" : "text-[#0f172a]"}`}>{r.prenom} {r.nom}</td>
+                <td className={`px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}>{r.prenom} {r.nom}</td>
                 <td className="px-[3px] sm:px-[10px] py-[7px]">{r.course}</td>
                 <td className="px-[3px] sm:px-[10px] py-[7px]">{r.categorie || "—"}</td>
                 <td className="px-[3px] sm:px-[10px] py-[7px] font-mono">{r.temps || "—"}</td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_sexe} /></td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_cat} /></td>
-              </tr>
-            ))}
+                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_sexe} participante={participante} /></td>
+                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_cat} participante={participante} /></td>
+              </tr>;
+            })}
           </tbody>
         </table>
       </div>
@@ -69,9 +70,13 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
   );
 }
 
-function Rang({ value }: { value: number | null }) {
-  const color = value === 1 ? "font-semibold text-[#0f172a]"
-    : value === 2 || value === 3 ? "font-semibold text-[#334155]"
-      : "text-[#64748b]";
-  return <span className={`tabular-nums ${color}`}>{value ?? "—"}</span>;
+function Rang({ value, participante }: { value: number | null; participante: boolean }) {
+  const badge = value === 1 ? "border-[#d97706] bg-[#fffbeb] text-[#b45309]"
+    : value === 2 ? "border-[#94a3b8] bg-[#f8fafc] text-[#334155]"
+      : value === 3 ? "border-[#c2410c] bg-[#fff7ed] text-[#9a3412]"
+        : "";
+  const style = badge
+    ? `inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full border-[1.5px] font-bold ${badge}`
+    : participante ? "text-pink-600" : "text-[#64748b]";
+  return <span className={`tabular-nums ${style}`}>{value ?? "—"}</span>;
 }

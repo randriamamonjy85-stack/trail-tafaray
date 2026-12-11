@@ -40,27 +40,28 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
         </div>
       </div>
       <p className="mb-1 text-xs text-stone-500">{rows.length} résultat(s)</p>
-      <div className="overflow-clip bg-white rounded-2xl border border-stone-200">
-        <table className="w-full table-fixed text-[13px] leading-[16px] text-left [overflow-wrap:anywhere]">
+      <p className="mb-1 text-xs text-stone-500 md:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
+      <div role="region" aria-label="Classement, défilement horizontal" tabIndex={0} className="overflow-x-auto overscroll-x-contain bg-white rounded-2xl border border-stone-200">
+        <table className="w-full min-w-[680px] table-auto text-[13px] leading-[16px] text-left">
           <colgroup>
             <col className="w-[6%]" /><col className="w-[8%]" /><col className="w-[21%]" /><col className="w-[18%]" />
             <col className="w-[11%]" /><col className="w-[12%]" /><col className="w-[12%]" /><col className="w-[12%]" />
           </colgroup>
           <thead className="sticky top-[72px] z-10 bg-stone-100 text-stone-700">
-            <tr>{["Rang", "Dossard", "Participant", "Course", "Catégorie", "Temps", "Rang H/F", "Rang Cat."].map((label) => <th key={label} scope="col" className="px-[3px] sm:px-[10px] py-[7px]">{label}</th>)}</tr>
+            <tr>{["Rang", "Dossard", "Participant", "Course", "Catégorie", "Temps", "Rang H/F", "Rang Cat."].map((label) => <th key={label} scope="col" className={`whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] ${label === "Participant" ? "min-w-[170px]" : ""}`}>{label}</th>)}</tr>
           </thead>
           <tbody>
             {rows.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-stone-500">Aucun résultat trouvé.</td></tr> : rows.map((r) => {
               const participante = estParticipante(r);
               return <tr key={r.id} className={`border-t border-stone-100 ${participante ? "bg-pink-50/40 text-pink-600 hover:bg-pink-50" : "hover:bg-stone-50"}`}>
-                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} participante={participante} /></td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]">{r.dossard}</td>
-                <td className={`px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}>{r.prenom} {r.nom}</td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]">{r.course}</td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]">{r.categorie || "—"}</td>
-                <td className="px-[3px] sm:px-[10px] py-[7px] font-mono">{r.temps || "—"}</td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_sexe} participante={participante} /></td>
-                <td className="px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_cat} participante={participante} /></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} participante={participante} /></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.dossard}</td>
+                <td className={`min-w-[170px] px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}>{r.prenom} {r.nom}</td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.course}</td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.categorie || "—"}</td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono">{r.temps || "—"}</td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_sexe} participante={participante} /></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_cat} participante={participante} /></td>
               </tr>;
             })}
           </tbody>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 
 export type ResultatCertificat = {
   dossard: string;
@@ -14,6 +14,8 @@ export type ResultatCertificat = {
 
 const SITE_URL = "https://trailtafaray.mg";
 const FACEBOOK_URL = "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Ftrailtafaray.mg";
+const FACEBOOK_MOBILE_URL = "https://m.facebook.com/";
+const TEXTE_COPIE = "Texte copié ! Choisissez Facebook (ou Facebook Lite) et collez le texte en légende.";
 
 export function messagePour(resultat: ResultatCertificat) {
   return `Finisher du ${resultat.course} — Trail Tafaray ! Temps : ${resultat.temps?.trim() || "non disponible"} | Classement : ${resultat.rang_scratch ?? "non disponible"}. Retrouvez tous les résultats et certificats sur ${SITE_URL} #TrailTafaray`;
@@ -86,29 +88,71 @@ function peutPartager(fichier: File) {
   }
 }
 
-type PartagePret = { fichier: File; texte: string; possible: boolean };
+function copierTexte(texte: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard?.writeText) return Promise.resolve(false);
+    return navigator.clipboard.writeText(texte).then(() => true).catch((error: unknown) => {
+      console.error("[certificats] presse-papiers", error);
+      return false;
+    });
+  } catch (error) {
+    console.error("[certificats] presse-papiers", error);
+    return Promise.resolve(false);
+  }
+}
+
+function ouvrirFenetrePreparation(): Window | null {
+  try {
+    const popup = window.open("about:blank", "_blank");
+    if (popup) {
+      popup.opener = null;
+      popup.document.title = "Préparation du certificat";
+      popup.document.body.textContent = "Préparation de votre certificat pour Facebook…";
+    }
+    return popup;
+  } catch (error) {
+    console.error("[certificats] ouverture de Facebook", error);
+    return null;
+  }
+}
+
+function ouvrirFacebook(popup: Window | null, url: string): boolean {
+  try {
+    if (popup && !popup.closed) {
+      popup.location.replace(url);
+      return true;
+    }
+  } catch (error) {
+    console.error("[certificats] ouverture de Facebook", error);
+  }
+  return false;
+}
+
+type PartagePret = { fichier: File; texte: string; possible: boolean; copieOk: boolean };
+
+export function partagerImage(fichier: File) {
+  return navigator.share({ files: [fichier], title: "Mon certificat Trail Tafaray" });
+}
 
 export default function PartageCertificat({ resultat }: { resultat: ResultatCertificat }) {
   const [busy, setBusy] = useState(false);
   const [notification, setNotification] = useState("");
   const [texteManuel, setTexteManuel] = useState("");
-  const [lienFacebook, setLienFacebook] = useState(false);
+  const [lienFacebook, setLienFacebook] = useState("");
   const [pret, setPret] = useState<PartagePret | null>(null);
 
   async function ouvrirPartage(data: PartagePret) {
     setBusy(true);
     try {
-      await navigator.share({ files: [data.fichier], text: data.texte, url: SITE_URL });
-      setPret(null);
-      setNotification("Partage transmis à l’appareil. L’application choisie peut modifier ou ignorer le texte.");
+      await partagerImage(data.fichier);
+      setNotification(data.copieOk ? TEXTE_COPIE : "Partage ouvert. Copiez le texte ci-dessous et collez-le en légende.");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         setNotification("Partage annulé.");
       } else {
         console.error("[certificats] partage natif", error);
         setNotification("Impossible d’ouvrir le partage. Réessayez ou téléchargez l’image et copiez le texte.");
-        setTexteManuel(data.texte);
-        setLienFacebook(true);
+        if (!data.copieOk) setTexteManuel(data.texte);
       }
       setPret(data);
     } finally {
@@ -121,66 +165,38 @@ export default function PartageCertificat({ resultat }: { resultat: ResultatCert
     setBusy(true);
     setNotification("Préparation de l’image du certificat…");
     setTexteManuel("");
-    setLienFacebook(false);
+    setLienFacebook("");
     setPret(null);
     const texte = messagePour(resultat);
     const mobile = estMobile();
     let popup: Window | null = null;
-    let copie: Promise<boolean> | null = null;
+    const copie = copierTexte(texte);
     try {
       const fichierTest = new File([], nomFichier(resultat.dossard, true), { type: "image/png" });
       const partageNatif = mobile && peutPartager(fichierTest);
-      if (!partageNatif) {
-        copie = navigator.clipboard?.writeText
-          ? navigator.clipboard.writeText(texte).then(() => true).catch((error: unknown) => {
-            console.error("[certificats] presse-papiers", error);
-            return false;
-          })
-          : Promise.resolve(false);
-        try {
-          popup = window.open("about:blank", "_blank");
-          if (popup) {
-            popup.opener = null;
-            popup.document.title = "Préparation du certificat";
-            popup.document.body.textContent = "Préparation de votre certificat pour Facebook…";
-          }
-        } catch (error) {
-          console.error("[certificats] ouverture de Facebook", error);
-          popup = null;
-        }
-      }
+      if (!mobile) popup = ouvrirFenetrePreparation();
       const image = await convertirPdf(resultat.url);
-      if (partageNatif) {
+      const copieOk = await copie;
+      if (!copieOk) setTexteManuel(texte);
+      if (mobile) {
         const fichier = new File([image], nomFichier(resultat.dossard, true), { type: "image/png" });
-        const data = { fichier, texte, possible: peutPartager(fichier) };
+        const data = { fichier, texte, possible: partageNatif && peutPartager(fichier), copieOk };
+        setPret(data);
         if (!data.possible) {
-          setPret(data);
-          setTexteManuel(texte);
-          setLienFacebook(true);
-          setNotification("Cet appareil ne peut pas partager cette image. Téléchargez-la et copiez le texte pour Facebook.");
+          setNotification(`${copieOk ? TEXTE_COPIE : "Copie impossible : copiez le texte ci-dessous."} Utilisez le lien de téléchargement pour ouvrir Facebook.`);
           return;
         }
         if (navigator.userActivation && !navigator.userActivation.isActive) {
-          setPret(data);
-          setNotification("Image prête. Appuyez sur « Ouvrir le partage » pour continuer.");
+          setNotification(`${copieOk ? TEXTE_COPIE : "Copie impossible : copiez le texte ci-dessous."} Image prête : appuyez sur « Ouvrir le partage ».`);
           return;
         }
+        setNotification(copieOk ? TEXTE_COPIE : "Copie impossible : copiez le texte ci-dessous pour votre légende.");
         await ouvrirPartage(data);
         return;
       }
       telecharger(image, nomFichier(resultat.dossard, false));
-      const copieOk = await copie;
-      if (!copieOk) setTexteManuel(texte);
-      let popupDisponible = false;
-      try {
-        if (popup && !popup.closed) {
-          popup.location.replace(FACEBOOK_URL);
-          popupDisponible = true;
-        }
-      } catch (error) {
-        console.error("[certificats] ouverture de Facebook", error);
-      }
-      if (!popupDisponible) setLienFacebook(true);
+      const popupDisponible = ouvrirFacebook(popup, FACEBOOK_URL);
+      if (!popupDisponible) setLienFacebook(FACEBOOK_URL);
       setNotification(copieOk
         ? "Image du certificat téléchargée et texte copié ! Ajoutez l’image dans la fenêtre Facebook qui s’ouvre et collez-y le texte."
         : "Image du certificat téléchargée. Copiez le texte ci-dessous, puis ajoutez l’image sur Facebook.");
@@ -196,12 +212,40 @@ export default function PartageCertificat({ resultat }: { resultat: ResultatCert
     }
   }
 
+  async function partagerSecours(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setNotification("Préparation de l’image du certificat…");
+    setLienFacebook("");
+    const texte = messagePour(resultat);
+    const copie = copierTexte(texte);
+    const popup = ouvrirFenetrePreparation();
+    try {
+      const fichier = pret?.fichier ?? new File([await convertirPdf(resultat.url)], nomFichier(resultat.dossard, true), { type: "image/png" });
+      const copieOk = await copie;
+      setTexteManuel(copieOk ? "" : texte);
+      setPret({ fichier, texte, possible: peutPartager(fichier), copieOk });
+      telecharger(fichier, fichier.name);
+      const popupDisponible = ouvrirFacebook(popup, FACEBOOK_MOBILE_URL);
+      if (!popupDisponible) setLienFacebook(FACEBOOK_MOBILE_URL);
+      setNotification(`${copieOk ? TEXTE_COPIE : "Copie impossible : copiez le texte ci-dessous."} Téléchargement lancé : ajoutez l’image depuis vos téléchargements sur Facebook.${popupDisponible ? "" : " La fenêtre a été bloquée ou fermée : utilisez le lien Facebook ci-dessous."}`);
+    } catch (error) {
+      if (popup && !popup.closed) popup.close();
+      console.error("[certificats] téléchargement", error);
+      setNotification(error instanceof Error ? error.message : "Impossible de préparer le certificat.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-2">
       <button type="button" disabled={busy} onClick={partager} className="inline-flex h-[38px] items-center justify-center gap-2 rounded-lg bg-[#1877F2] px-4 text-sm font-semibold text-white hover:bg-[#166fe5] disabled:opacity-50">
         <span aria-hidden="true" className="text-lg font-bold leading-none">f</span>
         {busy ? "Préparation…" : "Publier mon certificat sur Facebook"}
       </button>
+      <a href={FACEBOOK_MOBILE_URL} target="_blank" rel="noopener noreferrer" aria-disabled={busy} onClick={partagerSecours} className="block text-sm text-stone-600 underline">Facebook n’apparaît pas ? Télécharger l’image PNG et ouvrir Facebook</a>
       {notification && <p role="status" className="text-sm text-stone-700">{notification}</p>}
       {pret && <div className="flex flex-wrap gap-3 text-sm">
         {pret.possible && <button type="button" disabled={busy} onClick={() => ouvrirPartage(pret)} className="font-semibold text-[#1877F2] underline">Ouvrir le partage</button>}
@@ -210,7 +254,7 @@ export default function PartageCertificat({ resultat }: { resultat: ResultatCert
       {texteManuel && <label className="block text-sm text-stone-700">Texte à copier
         <textarea readOnly value={texteManuel} rows={3} className="mt-1 block w-full rounded-lg border border-stone-300 p-2 text-sm" onFocus={(event) => event.currentTarget.select()} />
       </label>}
-      {lienFacebook && <a href={FACEBOOK_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-[#1877F2] underline">Ouvrir Facebook</a>}
+      {lienFacebook && <a href={lienFacebook} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-[#1877F2] underline">Ouvrir Facebook</a>}
     </div>
   );
 }

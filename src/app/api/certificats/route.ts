@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminSession } from "@/lib/supabase/require-admin";
 import { normaliserNom } from "@/lib/certificats";
+import { clientIp, enforceLimits } from "@/lib/rate-limit-shared";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -32,19 +33,42 @@ export async function GET(request: Request) {
     return NextResponse.json({ rows: data, next: data.length ? data[data.length - 1].id : null }, { headers: { "Cache-Control": "no-store" } });
   }
   const dossard = (url.searchParams.get("dossard") || "").trim();
-  const nom = normaliserNom(url.searchParams.get("nom") || "");
-  const prenom = normaliserNom(url.searchParams.get("prenom") || "");
-  if ((!dossard && (!nom || !prenom)) || dossard.length > 50 || nom.length > 100 || prenom.length > 100) {
-    return NextResponse.json({ error: "Indiquez un dossard ou un nom et un prénom." }, { status: 400 });
+  const rawNom = url.searchParams.get("nom") || "";
+  const nom = normaliserNom(rawNom).replace(/\s+/g, "");
+  if (!dossard || !nom || dossard.length > 50 || rawNom.length > 200 || nom.length > 100) {
+    return NextResponse.json({ error: "Indiquez votre dossard et votre nom de famille." }, { status: 400 });
   }
   const supabase = createAdminClient();
-  let query = supabase.from("certificats_finishers").select("dossard,nom,prenom,course,categorie,temps,fichier_pdf").limit(50);
-  query = dossard ? query.eq("dossard", dossard) : query.eq("nom_normalise", nom).eq("prenom_normalise", prenom);
-  const { data, error } = await query;
-  if (error) return NextResponse.json({ error: "Recherche indisponible." }, { status: 500 });
-  const results = (data || []).map(({ fichier_pdf, ...row }) => ({
-    ...row, url: supabase.storage.from("certificats").getPublicUrl(fichier_pdf).data.publicUrl,
-  }));
+  const allowed = await enforceLimits(supabase, [
+    { prefix: "cert-zip-ip-min", raw: clientIp(request), limit: 8, windowMs: 60_000 },
+    { prefix: "cert-zip-ip-hour", raw: clientIp(request), limit: 40, windowMs: 3_600_000 },
+    { prefix: "cert-zip-bib-hour", raw: dossard, limit: 20, windowMs: 3_600_000 },
+  ]);
+  if (!allowed) return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
+  const results: { dossard: string; nom: string; prenom: string; course: string; url: string }[] = [];
+  let after: string | null = null;
+  while (true) {
+    let query = supabase.from("certificats_finishers")
+      .select("id,dossard,nom,prenom,course,fichier_pdf")
+      .eq("dossard", dossard).order("id").limit(500);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query;
+    if (error) {
+      console.error("[certificats] recherche", error);
+      return NextResponse.json({ error: "Recherche indisponible." }, { status: 500 });
+    }
+    if (!data.length) break;
+    for (const row of data) {
+      if (normaliserNom(row.nom).replace(/\s+/g, "") !== nom) continue;
+      const signed = await supabase.storage.from("certificats").createSignedUrl(row.fichier_pdf, 300);
+      if (signed.error) {
+        console.error("[certificats] signature", signed.error);
+        return NextResponse.json({ error: "Certificat temporairement indisponible." }, { status: 500 });
+      }
+      results.push({ dossard: row.dossard, nom: row.nom, prenom: row.prenom, course: row.course, url: signed.data.signedUrl });
+    }
+    after = data[data.length - 1].id;
+  }
   return NextResponse.json(results, { headers: { "Cache-Control": "no-store" } });
 }
 

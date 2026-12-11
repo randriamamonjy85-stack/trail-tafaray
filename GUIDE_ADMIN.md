@@ -7,12 +7,12 @@ Connexion admin : `https://VOTRE-SITE.vercel.app/admin`
 
 ## Certificats finisher
 
-1. Exécuter `supabase/migrations/20261211_certificats.sql` puis `supabase/migrations/20261211150000_certificats_sexe.sql` dans Supabase avant de déployer le site.
+1. Exécuter dans l'ordre `supabase/migrations/20261211_certificats.sql`, `supabase/migrations/20261211150000_certificats_sexe.sql`, puis `supabase/migrations/20261211160000_certificats_prives.sql` dans Supabase. La dernière migration rend le bucket privé : les anciens liens publics cessent de fonctionner et l'ancien site ne peut plus afficher les PDF jusqu'au déploiement de cette version.
 2. Dans TMH → Certificats, vérifier les modèles par course puis exporter le pack ZIP.
 3. Dans Admin → Certificats, importer ce ZIP. Les PDF sont envoyés directement vers Supabase par groupes de cinq. La reprise cochée par défaut ignore les certificats déjà publiés pour la même course et le même dossard. Décocher cette option permet de les remplacer.
-4. Les coureurs recherchent leur certificat sur `/certificats` par dossard ou nom et prénom.
+4. Les coureurs recherchent leur certificat sur `/certificats` avec leur dossard et leur nom de famille. Les liens PDF signés expirent après 5 minutes ; relancer la recherche pour obtenir un nouveau lien.
 
-Les PDF sont publics dans le bucket `certificats` : toute personne disposant de leur lien peut les consulter. Avec la reprise désactivée, un nouvel import remplace l'entrée correspondant à la même course et au même dossard ; il ne retire pas les autres entrées.
+Les PDF sont stockés dans le bucket privé `certificats`. Un lien signé peut être partagé jusqu'à son expiration. Le nom et le dossard étant affichés dans les résultats publics, leur combinaison n'est pas une authentification forte. Avec la reprise désactivée, un nouvel import remplace l'entrée correspondant à la même course et au même dossard ; il ne retire pas les autres entrées.
 L'ancien lien `/certificat` redirige vers `/certificats`. Le bouton de réinitialisation supprime après confirmation les certificats publiés et leurs PDF associés ; il ne supprime pas les fichiers devenus orphelins lors d'anciens imports.
 
 L'import continue pendant la navigation entre les onglets de l'administration, mais pas si la page est fermée ou rechargée. Après une coupure, sélectionnez à nouveau le même ZIP pour reprendre ; les envois déjà terminés ne sont pas répétés. Le sexe des certificats importés avant cette mise à jour reste inconnu et ces lignes apparaissent uniquement dans le filtre « Tous ». Pour afficher les classements, activez « Résultats visibles » dans Admin → Visibilité modules.

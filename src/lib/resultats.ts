@@ -12,20 +12,17 @@ export type ResultatFinisher = {
   rang_scratch: number | null;
   rang_sexe: number | null;
   rang_cat: number | null;
-  url: string;
 };
 
 export function filtrerResultats(
   rows: ResultatFinisher[],
-  filters: { course: string; sexe: string; categorie: string; recherche: string; podiums: boolean }
+  filters: { course: string; sexe: string; categorie: string; recherche: string }
 ) {
   const search = normaliserNom(filters.recherche);
   return rows.filter((row) => {
     if (filters.course && row.course !== filters.course) return false;
     if (filters.sexe && row.sexe !== filters.sexe) return false;
     if (filters.categorie && row.categorie !== filters.categorie) return false;
-    if (filters.podiums && !((row.rang_scratch !== null && row.rang_scratch >= 1 && row.rang_scratch <= 3) ||
-      (row.rang_cat !== null && row.rang_cat >= 1 && row.rang_cat <= 3))) return false;
     if (!search) return true;
     return [row.dossard, row.nom, row.prenom, `${row.prenom} ${row.nom}`, `${row.nom} ${row.prenom}`]
       .some((value) => normaliserNom(value).includes(search));

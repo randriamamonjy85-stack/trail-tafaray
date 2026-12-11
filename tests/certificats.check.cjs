@@ -18,13 +18,19 @@ let rows = [];
 const files = new Map();
 let failInsert = false;
 let authorized = true;
+let allowed = true;
+const signedPaths = [];
 let nextId = 0;
+let pageLimit = Infinity;
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const storage = {
   createSignedUploadUrl: async () => ({ data: { token: "signed-token" }, error: null }),
   download: async name => files.has(name) ? { data: files.get(name), error: null } : { data: null, error: {} },
   remove: async names => { names.forEach(name => files.delete(name)); return { error: null }; },
-  getPublicUrl: name => ({ data: { publicUrl: "https://example.test/" + name } })
+  createSignedUrl: async (name, expires) => {
+    signedPaths.push({ name, expires });
+    return { data: { signedUrl: "https://example.test/signed/" + name }, error: null };
+  }
 };
 const db = {
   storage: { from: () => storage },
@@ -50,7 +56,7 @@ const db = {
         order: () => query,
         gt: (_, value) => { after = value; return query; },
         eq: (key, value) => { filters.push([key, value]); return query; },
-        then: resolve => resolve({ data: rows.filter(row => row.id > after && filters.every(([key, value]) => row[key] === value)).sort((a, b) => a.id.localeCompare(b.id)).slice(0, max), error: null })
+        then: resolve => resolve({ data: rows.filter(row => row.id > after && filters.every(([key, value]) => row[key] === value)).sort((a, b) => a.id.localeCompare(b.id)).slice(0, Math.min(max, pageLimit)), error: null })
       };
       return query;
     }
@@ -60,7 +66,8 @@ const route = load("src/app/api/certificats/route.ts", {
   "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
   "@/lib/supabase/admin": { createAdminClient: () => db },
   "@/lib/supabase/require-admin": { requireAdminSession: async () => authorized ? { admin: db } : { response: { status: 401 } } },
-  "@/lib/certificats": cert
+  "@/lib/certificats": cert,
+  "@/lib/rate-limit-shared": { clientIp: () => "test", enforceLimits: async () => allowed }
 });
 const post = body => route.POST({ json: async () => body });
 const get = query => route.GET({ url: "https://example.test/api/certificats?" + query });
@@ -81,8 +88,30 @@ const get = query => route.GET({ url: "https://example.test/api/certificats?" + 
   assert.equal(response.status, 200);
   assert.equal(rows[0].nom_normalise, "rabe");
   assert.equal(rows[0].sexe, null);
-  assert.equal((await get("nom=RABE&prenom=emilie")).body.length, 1);
-  assert.equal((await get("dossard=12")).body[0].dossard, "12");
+  assert.equal((await get("nom=RABE&prenom=emilie")).status, 400);
+  assert.equal((await get("dossard=12")).status, 400);
+  assert.equal((await get("dossard=12&nom=%20%20")).status, 400);
+  assert.equal((await get("dossard=12&nom=autre")).body.length, 0);
+  assert.equal(signedPaths.length, 0);
+  allowed = false;
+  assert.equal((await get("dossard=12&nom=rabe")).status, 429);
+  allowed = true;
+  const found = await get("dossard=12&nom=%20R%20a%20B%C3%A9%20");
+  assert.equal(found.body.length, 1);
+  assert.equal(found.body[0].dossard, "12");
+  assert.equal(found.body[0].url, "https://example.test/signed/" + firstPath);
+  assert.equal(found.body[0].fichier_pdf, undefined);
+  assert.equal(signedPaths[0].expires, 300);
+  assert.equal((await get("dossard=13&nom=rabe")).body.length, 0);
+  assert.equal(signedPaths.length, 1);
+  rows.push({ id: uuid(500), dossard: "12", nom: "RA BÉ", prenom: "Test", course: "VTT", fichier_pdf: "second.pdf" });
+  rows.push({ id: uuid(501), dossard: "12", nom: "Autre", prenom: "Test", course: "VTT", fichier_pdf: "autre.pdf" });
+  pageLimit = 1;
+  assert.equal((await get("dossard=12&nom=rabe")).body.length, 2);
+  assert.equal(signedPaths.some(entry => entry.name === "autre.pdf"), false);
+  assert.equal((await get("dossard=12&nom=ra-be")).body.length, 0);
+  pageLimit = Infinity;
+  rows = rows.filter(row => row.id !== uuid(500) && row.id !== uuid(501));
   assert.equal((await get("admin=count")).body.count, 1);
   assert.equal((await get("admin=keys")).body.rows.length, 1);
   assert.equal((await get("admin=keys&after=invalid")).status, 400);

@@ -26,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="fr" className={`${inter.variable} ${playfair.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-transparent text-stone-900 antialiased">
         <SiteHeader />
-        <main className="flex-1">{children}</main>
+        <main className="min-h-[calc(100vh-180px)] flex-1">{children}</main>
         <SponsorsPublic />
         <SiteFooter />
       </body>

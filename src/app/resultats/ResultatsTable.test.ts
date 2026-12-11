@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import ResultatsTable from "./ResultatsTable";
+import ResultatsTable, { decalageEntete } from "./ResultatsTable";
 
 it("utilise les mêmes colonnes pour les en-têtes et les lignes, sans décaler l’en-tête", () => {
   const html = renderToStaticMarkup(createElement(ResultatsTable, { resultats: [{
@@ -12,7 +12,14 @@ it("utilise les mêmes colonnes pour les en-têtes et les lignes, sans décaler 
   expect(html.match(/<col class=/g)).toHaveLength(8);
   expect(html.match(/<th scope="col"/g)).toHaveLength(8);
   expect(html.match(/<td class=/g)).toHaveLength(8);
-  expect(html).toMatch(/max-h-\[[^\]]+\] overflow-auto/);
-  expect(html.match(/sticky top-0 z-10/g)).toHaveLength(8);
-  expect(html).not.toContain("top-[72px]");
+  expect(html).toContain("overflow-x-auto md:overflow-x-visible");
+  expect(html).not.toContain("max-h-");
+  expect(html.match(/sticky top-0 md:top-\[73px\] z-20/g)).toHaveLength(8);
+});
+
+it("maintient l’en-tête mobile sous la navigation et à l’intérieur du tableau", () => {
+  expect(decalageEntete(150, 1000, 30)).toBe(0);
+  expect(decalageEntete(-100, 1000, 30)).toBe(173);
+  expect(decalageEntete(-2000, 1000, 30)).toBe(970);
+  expect(decalageEntete(0, 20, 30)).toBe(0);
 });

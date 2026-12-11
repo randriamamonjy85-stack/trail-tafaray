@@ -130,7 +130,7 @@ export default async function CourseDetailPage({
           )}
           {settings.inscriptions_ouvertes && (
             <Link
-              href={`/inscription?course=${encodeURIComponent(c.nom)}`}
+              href={`/inscription?course=${encodeURIComponent(c.id || c.slug || c.nom)}`}
               className="bg-gradient-to-r from-[#b7793d] to-[#d9a441] text-[#0f1b2d] px-7 py-3 rounded-full text-sm font-semibold hover:brightness-110 transition shadow-lg shadow-black/10"
             >
               S&apos;inscrire

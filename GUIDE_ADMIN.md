@@ -59,7 +59,8 @@ L'import continue pendant la navigation entre les onglets de l'administration, m
 | Supprimer une course sans inscription | Bouton **Supprimer** après confirmation ; si des inscriptions existent, désactivez-la |
 | Fiche publique | `/courses/slug` + bouton **En savoir plus** |
 
-Le tarif de l'onglet Courses est affiché sur le site et utilisé lors de l'inscription. Après un changement de tarif, les visiteurs ayant déjà ouvert le formulaire doivent l'actualiser.
+Le tarif de l'onglet Courses est affiché sur le site et utilisé lors de l'inscription. Le formulaire actualise les courses et tarifs régulièrement et au retour sur la page ; le tarif est revérifié lors de l'envoi.
+Pour une nouvelle course, indiquez son type d'épreuve et ajoutez son nom aux règles applicables dans **Catégories âge**. Sans règle correspondante, la catégorie est **HC**.
 Avant de supprimer une course, fermez temporairement les inscriptions et attendez la fin des envois en cours : la vérification des inscrits et la suppression sont deux opérations distinctes.
 
 ---

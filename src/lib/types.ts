@@ -45,7 +45,7 @@ export function coursePrefix(course: string): string {
     "VTT BEKA": "TTTVTT",
     "Duathlon Nature": "TTTDN",
   };
-  return prefixes[course] || "TTTXX";
+  return Object.prototype.hasOwnProperty.call(prefixes, course) ? prefixes[course] : "TTTXX";
 }
 
 export function generateReference(course: string, sequence: number): string {

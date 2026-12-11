@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminSession } from "@/lib/supabase/require-admin";
 import { revalidatePath } from "next/cache";
 
+export const dynamic = "force-dynamic";
+
 /** Public : courses actives seulement */
 export async function GET(request: Request) {
   const supabase = createAdminClient();
@@ -19,11 +21,11 @@ export async function GET(request: Request) {
 
   const { data, error } = await supabase
     .from("courses")
-    .select("id,nom,slug,distance,denivele,type_epreuve,tarif,image_url,ordre,active")
+    .select("id,nom,slug,distance,denivele,type_epreuve,tarif,tee_shirt,image_url,ordre,active")
     .eq("active", true)
     .order("ordre");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data || []);
+  return NextResponse.json(data || [], { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {

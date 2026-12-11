@@ -24,8 +24,12 @@ const COURSE_DISCIPLINE: Record<string, string> = {
   "Duathlon Nature": "duathlon",
 };
 
-export function disciplineForCourse(course: string): string {
-  return COURSE_DISCIPLINE[course] || "trail";
+export function disciplineForCourse(course: string, typeEpreuve?: string | null): string {
+  if (Object.prototype.hasOwnProperty.call(COURSE_DISCIPLINE, course)) return COURSE_DISCIPLINE[course];
+  const type = (typeEpreuve || "").toUpperCase();
+  if (type.includes("DUATHLON") || (type.includes("RUN") && (type.includes("BIKE") || type.includes("VTT")))) return "duathlon";
+  if (type.includes("VTT") || type.includes("BIKE") || type.includes("VELO") || type.includes("VÉLO")) return "vtt";
+  return "trail";
 }
 
 /** Parse DD/MM/YYYY → { day, month, year } ou null */
@@ -96,13 +100,13 @@ export function computeCategory(
   genre: string,
   course: string,
   rules: CategoryRule[],
-  options?: { referenceDate?: string | null; referenceYear?: number | null }
+  options?: { referenceDate?: string | null; referenceYear?: number | null; typeEpreuve?: string | null }
 ): string {
   const parsed = parseDateNaissance(dateNaissance);
   if (!parsed || !genre || !course) return "";
 
   const age = computeAge(parsed, options?.referenceDate, options?.referenceYear);
-  const discipline = disciplineForCourse(course);
+  const discipline = disciplineForCourse(course, options?.typeEpreuve);
   const isFemme = /femme|f/i.test(genre);
 
   const candidates = rules

@@ -32,9 +32,8 @@ export default async function CoursesPage() {
       {coursesError ? <p role="alert" className="text-stone-600">Les courses sont momentanément indisponibles.</p> : courses.length === 0 ? <p className="text-stone-600">Aucune course active pour le moment.</p> : null}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {courses.map((course) => (
-          <Link
+          <article
             key={course.nom}
-            href={`/courses/${course.slug || "detail"}`}
             className="group relative rounded-3xl overflow-hidden min-h-[320px] flex flex-col justify-end p-7 shadow-lg shadow-black/10 hover:-translate-y-1.5 transition-all duration-300 ring-1 ring-black/5"
           >
             {course.image_url ? (
@@ -59,17 +58,17 @@ export default async function CoursesPage() {
                 {Number(course.tarif ?? 0).toLocaleString("fr-MG")} Ar
               </p>
               <div className="flex flex-wrap gap-3">
-                <span className="inline-flex border border-white/30 bg-white/10 backdrop-blur px-4 py-2.5 rounded-full text-sm font-medium text-white">
+                <Link href={`/courses/${course.slug || "detail"}`} className="inline-flex border border-white/30 bg-white/10 backdrop-blur px-4 py-2.5 rounded-full text-sm font-medium text-white">
                   Détails
-                </span>
+                </Link>
                 {settings.inscriptions_ouvertes && (
-                  <span className="inline-flex bg-gradient-to-r from-[#b7793d] to-[#d9a441] text-[#0f1b2d] px-4 py-2.5 rounded-full text-sm font-semibold">
+                  <Link href={`/inscription?course=${encodeURIComponent(course.id || course.slug || course.nom)}`} className="inline-flex bg-gradient-to-r from-[#b7793d] to-[#d9a441] text-[#0f1b2d] px-4 py-2.5 rounded-full text-sm font-semibold">
                     S&apos;inscrire
-                  </span>
+                  </Link>
                 )}
               </div>
             </div>
-          </Link>
+          </article>
         ))}
       </div>
     </div>

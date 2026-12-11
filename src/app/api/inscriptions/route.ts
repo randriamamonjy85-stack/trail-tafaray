@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminSession } from "@/lib/supabase/require-admin";
-import { COURSES, generateReference, formatDate } from "@/lib/types";
+import { coursePrefix, generateReference, formatDate } from "@/lib/types";
 import {
   computeCategory,
   parseDateNaissance,
@@ -107,7 +107,8 @@ export async function POST(request: Request) {
     const telephone = sanitizeText(body.telephone, 40);
     const adresse = sanitizeText(body.adresse, 250);
     const organisation = sanitizeText(body.organisation, 150);
-    const course = sanitizeText(body.course, 80);
+    const courseInput = typeof body.course === "string" ? body.course : "";
+    const courseId = body.courseId;
     const contactUrgence = sanitizeText(body.contactUrgence, 100);
     const telephoneUrgence = sanitizeText(body.telephoneUrgence, 40);
     const numeroIdentite = sanitizeText(body.numeroIdentite, 80);
@@ -118,9 +119,7 @@ export async function POST(request: Request) {
     if (navette === "Non") placesNavette = 0;
     if (navette === "Oui" && placesNavette < 1) placesNavette = 1;
 
-    // T-shirt : pas pour Zaza
     let tailleTee = sanitizeText(body.tailleTee, 10);
-    if (course === "Zaza Tafaray") tailleTee = "";
 
     if (body.acceptReglement !== true && body.acceptReglement !== "true" && body.acceptReglement !== 1) {
       return NextResponse.json(
@@ -129,7 +128,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!prenom || !nom || !dateNaissance || !genre || !course || !telephone || !numeroIdentite) {
+    if (!prenom || !nom || !dateNaissance || !genre || !courseInput.trim() || !telephone || !numeroIdentite) {
       return NextResponse.json(
         { success: false, error: "Champs obligatoires manquants." },
         { status: 400 }
@@ -154,11 +153,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Genre invalide." }, { status: 400 });
     }
 
-    if (!COURSES.some((name) => name === course)) {
-      return NextResponse.json({ success: false, error: "Course invalide." }, { status: 400 });
+    if (courseId != null && (typeof courseId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseId))) {
+      return NextResponse.json({ success: false, error: "Identifiant de course invalide." }, { status: 400 });
     }
-    const { data: courseData, error: courseError } = await supabase
-      .from("courses").select("tarif").eq("nom", course).eq("active", true).maybeSingle();
+    const courseQuery = supabase.from("courses").select("nom,tarif,type_epreuve,tee_shirt").eq("active", true);
+    const { data: courseData, error: courseError } = await courseQuery
+      .eq(courseId ? "id" : "nom", courseId || courseInput).maybeSingle();
     if (courseError) {
       console.error("[inscriptions] lecture de la course", courseError);
       return NextResponse.json({ success: false, error: "Vérification de la course impossible." }, { status: 500 });
@@ -166,6 +167,11 @@ export async function POST(request: Request) {
     if (!courseData) {
       return NextResponse.json({ success: false, error: "Cette course n'est plus disponible." }, { status: 400 });
     }
+    if (courseData.nom !== courseInput) {
+      return NextResponse.json({ success: false, error: "La course a changé. Actualisez la page avant de vous inscrire." }, { status: 409 });
+    }
+    const course: string = courseData.nom;
+    if (courseData.tee_shirt === false) tailleTee = "";
     const prixCourse = Number(courseData.tarif ?? 0);
     if (!Number.isSafeInteger(prixCourse) || prixCourse < 0) {
       console.error("[inscriptions] tarif de course invalide");
@@ -184,6 +190,7 @@ export async function POST(request: Request) {
     const categorie = computeCategory(dateNaissance, genre, course, rules, {
       referenceDate: settings?.date_reference_categories || settings?.date_evenement,
       referenceYear: settings?.annee_reference_categories || 2026,
+      typeEpreuve: courseData.type_epreuve,
     });
     // Toujours une catégorie (HC si hors grilles)
     if (!categorie) {
@@ -211,45 +218,47 @@ export async function POST(request: Request) {
 
     const montantTotal = base + frais;
 
-    // Compteur non réutilisable : max séquence déjà attribuée (y compris refusées/supprimées si soft)
-    // + table reference_counters si disponible
-    let sequence = 1;
-    try {
-      const { data: counterRow } = await supabase
-        .from("reference_counters")
-        .select("last_seq")
-        .eq("course", course)
-        .maybeSingle();
-      if (counterRow && typeof counterRow.last_seq === "number") {
-        sequence = counterRow.last_seq + 1;
-        await supabase
+    let reference: string;
+    if (coursePrefix(course) === "TTTXX") {
+      reference = `TTTX${crypto.randomUUID().replace(/-/g, "").toUpperCase()}`;
+    } else {
+      let sequence = 1;
+      try {
+        const { data: counterRow } = await supabase
           .from("reference_counters")
-          .upsert({ course, last_seq: sequence }, { onConflict: "course" });
-      } else {
-        // Fallback : max numérique extrait des références existantes (ne recule pas si suppressions)
-        const { data: refs } = await supabase
-          .from("inscriptions")
-          .select("reference")
-          .eq("course", course);
-        let maxSeq = 0;
-        for (const r of refs || []) {
-          const m = String(r.reference || "").match(/(\d+)$/);
-          if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10));
+          .select("last_seq")
+          .eq("course", course)
+          .maybeSingle();
+        if (counterRow && typeof counterRow.last_seq === "number") {
+          sequence = counterRow.last_seq + 1;
+          await supabase
+            .from("reference_counters")
+            .upsert({ course, last_seq: sequence }, { onConflict: "course" });
+        } else {
+          // Fallback : max numérique extrait des références existantes (ne recule pas si suppressions)
+          const { data: refs } = await supabase
+            .from("inscriptions")
+            .select("reference")
+            .eq("course", course);
+          let maxSeq = 0;
+          for (const r of refs || []) {
+            const m = String(r.reference || "").match(/(\d+)$/);
+            if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10));
+          }
+          sequence = maxSeq + 1;
+          await supabase
+            .from("reference_counters")
+            .upsert({ course, last_seq: sequence }, { onConflict: "course" });
         }
-        sequence = maxSeq + 1;
-        await supabase
-          .from("reference_counters")
-          .upsert({ course, last_seq: sequence }, { onConflict: "course" });
+      } catch {
+        const { count } = await supabase
+          .from("inscriptions")
+          .select("*", { count: "exact", head: true })
+          .eq("course", course);
+        sequence = (count || 0) + 1;
       }
-    } catch {
-      const { count } = await supabase
-        .from("inscriptions")
-        .select("*", { count: "exact", head: true })
-        .eq("course", course);
-      sequence = (count || 0) + 1;
+      reference = generateReference(course, sequence);
     }
-
-    const reference = generateReference(course, sequence);
     const now = new Date();
     const acceptedAt = now.toISOString();
 

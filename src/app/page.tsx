@@ -213,7 +213,7 @@ export default async function Home() {
                       </Link>
                       {settings.inscriptions_ouvertes && (
                         <Link
-                          href={`/inscription?course=${encodeURIComponent(c.nom)}`}
+                          href={`/inscription?course=${encodeURIComponent(c.id || c.slug || c.nom)}`}
                           className="inline-flex items-center bg-[#0f1b2d] text-white px-4 py-2.5 rounded-full text-sm font-medium hover:bg-[#18263b] transition"
                         >
                           S&apos;inscrire

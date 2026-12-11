@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { COURSES } from "@/lib/types";
+import { findActiveCourse, parseActiveCourses, type ActiveCourse } from "@/lib/courses";
 import {
   formatDateInput,
   parseDateNaissance,
@@ -56,8 +56,6 @@ const defaultSettings: Settings = {
 
 const inputCls =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-900 shadow-sm transition-colors placeholder:text-stone-400 hover:border-stone-400 focus:border-[#1F2C3F] focus:outline-none focus:ring-4 focus:ring-[#1F2C3F]/10";
-
-type InscriptionCourse = { nom: string; tarif: number };
 
 function Section({
   title,
@@ -112,8 +110,9 @@ function InscriptionForm() {
 
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [rules, setRules] = useState<CategoryRule[]>([]);
-  const [courses, setCourses] = useState<InscriptionCourse[]>([]);
+  const [courses, setCourses] = useState<ActiveCourse[]>([]);
   const [coursesError, setCoursesError] = useState("");
+  const [setupError, setSetupError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -137,7 +136,7 @@ function InscriptionForm() {
     tailleTee: "",
     navette: "Non",
     placesNavette: 1,
-    course: courseParam && COURSES.includes(courseParam as any) ? courseParam : "",
+    course: "",
     contactUrgence: "",
     telephoneUrgence: "",
     numeroIdentite: "",
@@ -148,61 +147,90 @@ function InscriptionForm() {
 
   useEffect(() => {
     const supabase = createClient();
+    let active = true;
+    let inFlight = false;
+    let hasLoadedCourses = false;
+    const loadCourses = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const response = await fetch("/api/courses", { cache: "no-store" });
+        if (!response.ok) throw new Error("Chargement des courses impossible.");
+        const available = parseActiveCourses(await response.json());
+        if (!active) return;
+        setCourses(available);
+        setCoursesError("");
+        const initial = !hasLoadedCourses;
+        hasLoadedCourses = true;
+        setForm((previous) => ({
+          ...previous,
+          course: initial
+            ? findActiveCourse(available, courseParam)?.nom ?? ""
+            : available.some((course) => course.nom === previous.course) ? previous.course : "",
+        }));
+      } catch (error) {
+        console.error("[inscription] chargement des courses", error);
+        if (active) setCoursesError("Impossible de vérifier les courses et leurs tarifs. Réessayez.");
+      } finally {
+        inFlight = false;
+      }
+    };
     (async () => {
       try {
-        const [sRes, rRes, cRes] = await Promise.all([
+        const [sRes, rRes] = await Promise.all([
           supabase.from("site_settings").select("*").eq("id", 1).single(),
           supabase.from("category_rules").select("*").eq("actif", true).order("ordre"),
-          fetch("/api/courses", { cache: "no-store" }),
+          loadCourses(),
         ]);
-        if (!cRes.ok) throw new Error("Chargement des courses impossible.");
-        const rows: unknown = await cRes.json();
-        if (!Array.isArray(rows)) throw new Error("Liste des courses invalide.");
-        const available: InscriptionCourse[] = [];
-        for (const row of rows) {
-          if (!row || typeof row !== "object" || typeof row.nom !== "string" ||
-              !COURSES.some((name) => name === row.nom)) continue;
-          const tarif = Number(row.tarif ?? 0);
-          if (!Number.isSafeInteger(tarif) || tarif < 0) throw new Error("Tarif de course invalide.");
-          available.push({ nom: row.nom, tarif });
+        if (!active) return;
+        if (sRes.error || rRes.error) {
+          console.error("[inscription] paramètres ou catégories", sRes.error, rRes.error);
+          setSetupError("Impossible de charger les paramètres d'inscription. Actualisez la page.");
+          return;
         }
-        setCourses(available);
-        setForm((previous) => available.some((course) => course.nom === previous.course) ? previous : { ...previous, course: "" });
-        if (sRes.error) console.error("site_settings:", sRes.error);
-        if (rRes.error) console.error("category_rules:", rRes.error);
+        setSetupError("");
         if (sRes.data) setSettings({ ...defaultSettings, ...sRes.data });
         if (rRes.data) setRules(rRes.data as CategoryRule[]);
       } catch (error) {
         console.error("[inscription] chargement", error);
-        setCoursesError("Impossible de charger les courses et leurs tarifs. Réessayez.");
+        if (active) setSetupError("Impossible de charger les données d'inscription. Actualisez la page.");
       } finally {
-        setLoaded(true);
+        if (active) setLoaded(true);
       }
     })();
-  }, []);
+    const timer = window.setInterval(() => { void loadCourses(); }, 10_000);
+    const onFocus = () => { void loadCourses(); };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [courseParam]);
 
-  const prices = Object.fromEntries(courses.map((course) => [course.nom, course.tarif]));
+  const selectedCourse = courses.find((course) => course.nom === form.course);
   const teeSizes = (settings.tee_sizes || "S,M,L,XL,XXL")
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s && s.toUpperCase() !== "XS");
 
-  const showTee = form.course !== "" && form.course !== "Zaza Tafaray";
+  const showTee = Boolean(selectedCourse && selectedCourse.tee_shirt !== false);
 
   useEffect(() => {
-    if (form.dateNaissance && form.genre && form.course && rules.length) {
+    if (form.dateNaissance && form.genre && form.course) {
       const cat = computeCategory(form.dateNaissance, form.genre, form.course, rules, {
         referenceDate: settings.date_reference_categories || settings.date_evenement,
         referenceYear: settings.annee_reference_categories || 2026,
+        typeEpreuve: selectedCourse?.type_epreuve,
       });
       setCategorieResult(cat);
     } else {
       setCategorieResult("");
     }
-  }, [form.dateNaissance, form.genre, form.course, rules, settings]);
+  }, [form.dateNaissance, form.genre, form.course, rules, settings, selectedCourse?.type_epreuve]);
 
   const totals = useMemo(() => {
-    const prixCourse = form.course ? prices[form.course] ?? 0 : 0;
+    const prixCourse = selectedCourse?.tarif ?? 0;
     const places = form.navette === "Oui" ? Math.max(1, Number(form.placesNavette) || 1) : 0;
     const navette = form.navette === "Oui" ? (settings.tarif_navette || 20000) * places : 0;
     let frais = 0;
@@ -215,7 +243,7 @@ function InscriptionForm() {
     if (settings.mm_frais_mode === "pourcent") frais = Math.round((base * cfg) / 100);
     else frais = cfg;
     return { prixCourse, navette, frais, total: base + frais, places };
-  }, [form.course, form.navette, form.placesNavette, form.operateur, prices, settings]);
+  }, [selectedCourse, form.navette, form.placesNavette, form.operateur, settings]);
 
   const mmNumber = useMemo(() => {
     const op = form.operateur.toLowerCase();
@@ -258,6 +286,10 @@ function InscriptionForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (coursesError || setupError || !selectedCourse) {
+      alert("Vérifiez la disponibilité et le tarif de la course.");
+      return;
+    }
     if (!form.acceptReglement) {
       alert("Veuillez accepter le règlement.");
       return;
@@ -281,6 +313,7 @@ function InscriptionForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          courseId: selectedCourse.id,
           prixCourseAffiche: totals.prixCourse,
           placesNavette: form.navette === "Oui" ? form.placesNavette : 0,
           tailleTee: showTee ? form.tailleTee : "",
@@ -315,7 +348,7 @@ function InscriptionForm() {
     );
   }
 
-  if (coursesError) {
+  if (coursesError && courses.length === 0) {
     return <div role="alert" className="mx-auto max-w-3xl px-4 py-24 text-center text-red-700">{coursesError} <button type="button" className="underline" onClick={() => window.location.reload()}>Actualiser</button></div>;
   }
 
@@ -421,6 +454,7 @@ function InscriptionForm() {
         </header>
 
         <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          {(coursesError || setupError) && <p role="alert" className="text-sm text-red-700">{setupError || coursesError}</p>}
         <Section title="1. Informations personnelles" titleMg="1. Mombamombanao">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Nom" labelMg="Anarana" required>
@@ -538,35 +572,19 @@ function InscriptionForm() {
 
         <Section title="2. Informations sportives" titleMg="2. Mombamomba ara-panatanjahan-tena">
           <Field label="Course" labelMg="Lalao / hazakazaka" required>
-            {courseParam && form.course === courseParam ? (
-              <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
-                <p className="text-lg font-bold text-[#1F2C3F]">{form.course}</p>
-                <p className="mt-1 text-sm font-semibold text-blue-700">
-                  {(prices[form.course] ?? 0).toLocaleString("fr-MG")} Ar
-                </p>
-                <button
-                  type="button"
-                  className="mt-3 inline-flex rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-600 underline-offset-2 transition-colors hover:border-stone-400 hover:text-[#1F2C3F] hover:underline"
-                  onClick={() => set("course", "")}
-                >
-                  Changer de course
-                </button>
-              </div>
-            ) : (
-              <select
-                className={inputCls}
-                value={form.course}
-                onChange={(e) => set("course", e.target.value)}
-                required
-              >
-                <option value="">Choisir une course</option>
-                {courses.map((c) => (
-                  <option key={c.nom} value={c.nom}>
-                    {c.nom} — {c.tarif.toLocaleString("fr-MG")} Ar
-                  </option>
-                ))}
-              </select>
-            )}
+            <select
+              className={inputCls}
+              value={form.course}
+              onChange={(e) => set("course", e.target.value)}
+              required
+            >
+              <option value="">Choisir une course</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.nom}>
+                  {c.nom} — {c.tarif.toLocaleString("fr-MG")} Ar
+                </option>
+              ))}
+            </select>
           </Field>
 
           {categorieResult ? (
@@ -783,7 +801,7 @@ function InscriptionForm() {
 
         <button
           type="submit"
-          disabled={loading || !form.dateNaissance || !form.genre || !form.course}
+          disabled={loading || !!coursesError || !!setupError || !form.dateNaissance || !form.genre || !form.course}
           className="w-full rounded-2xl bg-[#1F2C3F] px-6 py-4 text-base font-bold text-white shadow-lg shadow-[#1F2C3F]/15 transition-all hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:text-lg"
         >
           {loading

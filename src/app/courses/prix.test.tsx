@@ -45,6 +45,14 @@ describe("affichage des courses", () => {
     }
   });
 
+  it("lie les inscriptions de chaque carte à l'identifiant de la course", async () => {
+    mocks.courses.data = [{ id: "nouveau-id", nom: "VTT Beka", slug: "vtt-beka", tarif: 60000, distance: "31 KM" }];
+    for (const html of await markup()) {
+      expect(html).toContain("VTT Beka");
+      expect(html).toContain("/inscription?course=nouveau-id");
+    }
+  });
+
   it("ne fait pas réapparaître les courses par défaut quand aucune n'est active", async () => {
     mocks.courses = { data: [], error: null };
     for (const html of await markup()) {

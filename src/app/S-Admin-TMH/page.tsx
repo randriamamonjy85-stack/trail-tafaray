@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { COURSES } from "@/lib/types";
 import SponsorsAdmin from "@/components/admin/SponsorsAdmin";
 import CategoriesAdmin from "@/components/admin/CategoriesAdmin";
 import CoursesAdmin from "@/components/admin/CoursesAdmin";
@@ -687,7 +686,7 @@ export default function AdminPage() {
               className="border border-stone-300 rounded-lg px-3 py-2 text-sm"
             >
               <option>Toutes</option>
-              {COURSES.map((c) => (
+              {Array.from(new Set(inscriptions.map((inscription) => inscription.course))).sort((a, b) => a.localeCompare(b, "fr")).map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>

@@ -5,6 +5,16 @@ Ce document indique **où modifier chaque élément** du site, sans toucher au c
 Connexion admin : `https://VOTRE-SITE.vercel.app/admin`  
 (compte créé dans Supabase → Authentication → Users)
 
+## Certificats finisher
+
+1. Exécuter `supabase/migrations/20261211_certificats.sql` dans Supabase et déployer le site.
+2. Dans TMH → Certificats, vérifier les modèles par course puis exporter le pack ZIP.
+3. Dans Admin → Résultats → Certificats finisher, importer ce ZIP. En cas d'interruption, les certificats déjà importés restent publiés ; le même ZIP peut être réimporté.
+4. Les coureurs recherchent leur certificat sur `/certificats` par dossard ou nom et prénom.
+
+Les PDF sont publics dans le bucket `certificats` : toute personne disposant de leur lien peut les consulter. Un nouvel import remplace l'entrée correspondant à la même course et au même dossard ; il ne retire pas les autres entrées.
+Ce parcours ZIP est distinct de l'onglet Admin → Certificats et de la page `/certificat`.
+
 ---
 
 ## 1. Inscriptions

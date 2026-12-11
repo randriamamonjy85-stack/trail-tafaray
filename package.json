@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "vitest run && node tests/certificats.check.cjs",
     "test:certificats": "vitest run src/lib/certificats",
     "test:sponsors": "vitest run src/lib/sponsors"
   },

@@ -9,6 +9,7 @@ const links = [
   { href: "/inscription", label: "Inscription" },
   { href: "/resultats", label: "Résultats" },
   { href: "/certificat", label: "Mon certificat" },
+  { href: "/certificats", label: "Certificats ZIP" },
   { href: "/galerie", label: "Galerie" },
   { href: "/documents", label: "Documents" },
   { href: "/partenaires", label: "Partenaires" },

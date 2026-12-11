@@ -10,6 +10,7 @@ import CoursesAdmin from "@/components/admin/CoursesAdmin";
 import DocumentsAdmin from "@/components/admin/DocumentsAdmin";
 import AuditAdmin from "@/components/admin/AuditAdmin";
 import FooterAdmin from "@/components/admin/FooterAdmin";
+import CertificatsZipAdmin from "@/components/admin/CertificatsZipAdmin";
 
 type Tab =
   | "inscriptions"
@@ -1442,6 +1443,7 @@ export default function AdminPage() {
 
       {tab === "resultats" && (
         <div className="space-y-4">
+          <CertificatsZipAdmin />
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-950">
             <p className="font-semibold">Saisie manuelle des temps désactivée</p>
             <p className="mt-1">

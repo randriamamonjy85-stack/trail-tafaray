@@ -45,11 +45,11 @@ export async function GET(request: Request) {
     { prefix: "cert-zip-bib-hour", raw: dossard, limit: 20, windowMs: 3_600_000 },
   ]);
   if (!allowed) return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
-  const results: { dossard: string; nom: string; prenom: string; course: string; url: string }[] = [];
+  const results: { dossard: string; nom: string; prenom: string; course: string; temps: string | null; rang_scratch: number | null; url: string }[] = [];
   let after: string | null = null;
   while (true) {
     let query = supabase.from("certificats_finishers")
-      .select("id,dossard,nom,prenom,course,fichier_pdf")
+      .select("id,dossard,nom,prenom,course,temps,rang_scratch,fichier_pdf")
       .eq("dossard", dossard).order("id").limit(500);
     if (after) query = query.gt("id", after);
     const { data, error } = await query;
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
         console.error("[certificats] signature", signed.error);
         return NextResponse.json({ error: "Certificat temporairement indisponible." }, { status: 500 });
       }
-      results.push({ dossard: row.dossard, nom: row.nom, prenom: row.prenom, course: row.course, url: signed.data.signedUrl });
+      results.push({ dossard: row.dossard, nom: row.nom, prenom: row.prenom, course: row.course, temps: row.temps, rang_scratch: row.rang_scratch, url: signed.data.signedUrl });
     }
     after = data[data.length - 1].id;
   }

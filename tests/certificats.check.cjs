@@ -73,7 +73,7 @@ const post = body => route.POST({ json: async () => body });
 const get = query => route.GET({ url: "https://example.test/api/certificats?" + query });
 
 (async () => {
-  const metadata = { dossard: "12", nom: "RABÉ", prenom: "Émilie", course: "Trail", rang_scratch: 2 };
+  const metadata = { dossard: "12", nom: "RABÉ", prenom: "Émilie", course: "Trail", temps: "01:25:30", rang_scratch: 2 };
   authorized = false;
   assert.equal((await post({ action: "prepare" })).status, 401);
   assert.equal((await get("admin=count")).status, 401);
@@ -99,6 +99,8 @@ const get = query => route.GET({ url: "https://example.test/api/certificats?" + 
   const found = await get("dossard=12&nom=%20R%20a%20B%C3%A9%20");
   assert.equal(found.body.length, 1);
   assert.equal(found.body[0].dossard, "12");
+  assert.equal(found.body[0].temps, "01:25:30");
+  assert.equal(found.body[0].rang_scratch, 2);
   assert.equal(found.body[0].url, "https://example.test/signed/" + firstPath);
   assert.equal(found.body[0].fichier_pdf, undefined);
   assert.equal(signedPaths[0].expires, 300);

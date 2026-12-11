@@ -20,6 +20,7 @@ export const SPONSOR_EXCLUDED_PATHS = [
   "/inscription",
   "/admin",
   "/certificat",
+  "/certificats",
 ] as const;
 
 export function isSponsorExcludedPath(pathname: string): boolean {
@@ -27,6 +28,7 @@ export function isSponsorExcludedPath(pathname: string): boolean {
   if (p === "/admin" || p.startsWith("/admin/")) return true;
   if (p === "/inscription" || p.startsWith("/inscription/")) return true;
   if (p === "/certificat" || p.startsWith("/certificat/")) return true;
+  if (p === "/certificats" || p.startsWith("/certificats/")) return true;
   // pas de page paiement dédiée ; si ajoutée plus tard, l'exclure ici
   if (p.startsWith("/api/")) return true;
   return false;

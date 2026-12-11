@@ -5,6 +5,16 @@ import { normaliserNom } from "@/lib/certificats";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  if (url.searchParams.get("admin") === "count") {
+    const gate = await requireAdminSession();
+    if (gate.response) return gate.response;
+    const { count, error } = await gate.admin!.from("certificats_finishers").select("id", { count: "exact", head: true });
+    if (error) {
+      console.error("[certificats] comptage", error);
+      return NextResponse.json({ error: "Comptage des certificats impossible." }, { status: 500 });
+    }
+    return NextResponse.json({ count }, { headers: { "Cache-Control": "no-store" } });
+  }
   const dossard = (url.searchParams.get("dossard") || "").trim();
   const nom = normaliserNom(url.searchParams.get("nom") || "");
   const prenom = normaliserNom(url.searchParams.get("prenom") || "");
@@ -25,16 +35,34 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const gate = await requireAdminSession();
   if (gate.response) return gate.response;
+  let value: unknown;
   try {
-    const form = await request.formData();
-    const file = form.get("pdf");
-    const raw = form.get("metadata");
-    if (!(file instanceof File) || typeof raw !== "string" || file.size < 5 || file.size > 10 * 1024 * 1024) {
-      return NextResponse.json({ error: "Fichier PDF invalide ou trop volumineux." }, { status: 400 });
+    value = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Données JSON invalides." }, { status: 400 });
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return NextResponse.json({ error: "Données invalides." }, { status: 400 });
+  }
+  const body = value as Record<string, unknown>;
+  const storage = gate.admin!.storage.from("certificats");
+  if (body.action === "prepare") {
+    const path = `zip-imports/${crypto.randomUUID()}.pdf`;
+    const { data, error } = await storage.createSignedUploadUrl(path);
+    if (error) {
+      console.error("[certificats] préparation", error);
+      return NextResponse.json({ error: "Préparation de l'envoi impossible." }, { status: 500 });
     }
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Données invalides");
-    const row = value as Record<string, unknown>;
+    return NextResponse.json({ path, token: data.token });
+  }
+  if (body.action !== "finish" || typeof body.path !== "string" ||
+      !/^zip-imports\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf$/i.test(body.path)) {
+    return NextResponse.json({ error: "Action ou chemin invalide." }, { status: 400 });
+  }
+  const path = body.path;
+  try {
+    if (!body.metadata || typeof body.metadata !== "object" || Array.isArray(body.metadata)) throw new Error("Données invalides");
+    const row = body.metadata as Record<string, unknown>;
     const text = (key: string, required = false) => {
       const v = row[key] == null ? "" : String(row[key]).trim();
       if (v.length > 200 || (required && !v)) throw new Error("Champ invalide : " + key);
@@ -51,21 +79,41 @@ export async function POST(request: Request) {
     const metadata = { dossard, nom, prenom, course, categorie: text("categorie"), temps: text("temps"),
       rang_scratch: rank("rang_scratch"), rang_sexe: rank("rang_sexe"), rang_cat: rank("rang_cat"),
       nom_normalise: normaliserNom(nom), prenom_normalise: normaliserNom(prenom), updated_at: new Date().toISOString() };
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") throw new Error("Le fichier n'est pas un PDF.");
-    const path = crypto.randomUUID() + ".pdf";
-    const storage = gate.admin!.storage.from("certificats");
-    const upload = await storage.upload(path, bytes, { contentType: "application/pdf", upsert: false });
-    if (upload.error) throw new Error(upload.error.message);
+    const { data: file, error: downloadError } = await storage.download(path);
+    if (downloadError || !file) throw new Error("PDF envoyé introuvable.");
+    if (file.size < 5 || file.size > 10 * 1024 * 1024 ||
+        await file.slice(0, 5).text() !== "%PDF-") throw new Error("Fichier PDF invalide ou trop volumineux.");
     const result = await gate.admin!.from("certificats_finishers").upsert({ ...metadata, fichier_pdf: path }, { onConflict: "course,dossard" });
-    if (result.error) {
-      const cleanup = await storage.remove([path]);
-      if (cleanup.error) console.error("Nettoyage du PDF impossible :", cleanup.error);
-      throw new Error(result.error.message);
-    }
+    if (result.error) throw new Error(result.error.message);
     return NextResponse.json({ success: true });
   } catch (error) {
+    const cleanup = await storage.remove([path]);
+    if (cleanup.error) console.error("[certificats] nettoyage du PDF impossible", cleanup.error);
     console.error("[certificats] import", error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Import impossible." }, { status: 400 });
+    const detail = error instanceof Error ? error.message : "Import impossible.";
+    return NextResponse.json({ error: cleanup.error ? `${detail} Nettoyage du PDF impossible.` : detail }, { status: 400 });
   }
+}
+
+export async function DELETE() {
+  const gate = await requireAdminSession();
+  if (gate.response) return gate.response;
+  const db = gate.admin!;
+  const { data, error } = await db.from("certificats_finishers").select("id,fichier_pdf").limit(100);
+  if (error) {
+    console.error("[certificats] lecture avant suppression", error);
+    return NextResponse.json({ error: "Lecture des certificats impossible." }, { status: 500 });
+  }
+  if (!data.length) return NextResponse.json({ deleted: 0 });
+  const { error: deleteError } = await db.from("certificats_finishers").delete().in("id", data.map((row) => row.id));
+  if (deleteError) {
+    console.error("[certificats] suppression", deleteError);
+    return NextResponse.json({ error: "Suppression des certificats impossible." }, { status: 500 });
+  }
+  const { error: storageError } = await db.storage.from("certificats").remove(data.map((row) => row.fichier_pdf));
+  if (storageError) {
+    console.error("[certificats] suppression des PDF", storageError);
+    return NextResponse.json({ error: "Certificats dépubliés, mais suppression des PDF impossible. Vérifiez le stockage Supabase." }, { status: 500 });
+  }
+  return NextResponse.json({ deleted: data.length });
 }

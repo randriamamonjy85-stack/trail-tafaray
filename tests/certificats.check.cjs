@@ -8,30 +8,41 @@ function load(file, dependencies) {
   const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  vm.runInNewContext(compiled, { exports: module.exports, module, require: name => dependencies[name], console, URL, File, Uint8Array, TextDecoder, crypto });
+  vm.runInNewContext(compiled, { exports: module.exports, module, require: name => dependencies[name], console, URL, crypto });
   return module.exports;
 }
 
 const cert = load("src/lib/certificats.ts", {});
 assert.equal(cert.normaliserNom(" RABÉ  Émilie "), "rabe emilie");
 let rows = [];
-let uploaded = [];
+const files = new Map();
 let failInsert = false;
+let authorized = true;
+let nextId = 0;
 const storage = {
-  upload: async (name, data) => { uploaded.push(name); return { error: null }; },
-  remove: async paths => { uploaded = uploaded.filter(p => !paths.includes(p)); return { error: null }; },
-  getPublicUrl: path => ({ data: { publicUrl: "https://example.test/" + path } })
+  createSignedUploadUrl: async () => ({ data: { token: "signed-token" }, error: null }),
+  download: async name => files.has(name) ? { data: files.get(name), error: null } : { data: null, error: {} },
+  remove: async names => { names.forEach(name => files.delete(name)); return { error: null }; },
+  getPublicUrl: name => ({ data: { publicUrl: "https://example.test/" + name } })
 };
 const db = {
   storage: { from: () => storage },
   from: () => ({
-    upsert: async value => { if (failInsert) return { error: { message: "insertion refusée" } }; rows.push(value); return { error: null }; },
-    select: () => {
+    upsert: async value => {
+      if (failInsert) return { error: { message: "insertion refusée" } };
+      rows = rows.filter(row => row.course !== value.course || row.dossard !== value.dossard);
+      rows.push({ ...value, id: ++nextId });
+      return { error: null };
+    },
+    delete: () => ({ in: async (_, ids) => { rows = rows.filter(row => !ids.includes(row.id)); return { error: null }; } }),
+    select: (_, options) => {
+      if (options?.head) return Promise.resolve({ count: rows.length, error: null });
       const filters = [];
+      let max = Infinity;
       const query = {
-        limit: () => query,
+        limit: n => { max = n; return query; },
         eq: (key, value) => { filters.push([key, value]); return query; },
-        then: resolve => resolve({ data: rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: null })
+        then: resolve => resolve({ data: rows.filter(row => filters.every(([key, value]) => row[key] === value)).slice(0, max), error: null })
       };
       return query;
     }
@@ -40,26 +51,47 @@ const db = {
 const route = load("src/app/api/certificats/route.ts", {
   "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
   "@/lib/supabase/admin": { createAdminClient: () => db },
-  "@/lib/supabase/require-admin": { requireAdminSession: async () => ({ admin: db }) },
+  "@/lib/supabase/require-admin": { requireAdminSession: async () => authorized ? { admin: db } : { response: { status: 401 } } },
   "@/lib/certificats": cert
 });
+const post = body => route.POST({ json: async () => body });
+const get = query => route.GET({ url: "https://example.test/api/certificats?" + query });
 
 (async () => {
   const metadata = { dossard: "12", nom: "RABÉ", prenom: "Émilie", course: "Trail", rang_scratch: 2 };
-  const request = pdf => ({ formData: async () => ({ get: key => key === "pdf" ? pdf : JSON.stringify(metadata) }) });
-  let response = await route.POST(request(new File(["%PDF-content"], "x.pdf")));
+  authorized = false;
+  assert.equal((await post({ action: "prepare" })).status, 401);
+  assert.equal((await get("admin=count")).status, 401);
+  assert.equal((await route.DELETE()).status, 401);
+  authorized = true;
+  let response = await post({ action: "prepare" });
+  assert.equal(response.body.token, "signed-token");
+  const firstPath = response.body.path;
+  files.set(firstPath, new Blob(["%PDF-content"]));
+  response = await post({ action: "finish", path: firstPath, metadata });
   assert.equal(response.status, 200);
   assert.equal(rows[0].nom_normalise, "rabe");
-  response = await route.GET({ url: "https://example.test/api/certificats?nom=RABE&prenom=emilie" });
-  assert.equal(response.body.length, 1);
-  assert.equal(response.body[0].dossard, "12");
-  response = await route.GET({ url: "https://example.test/api/certificats?dossard=12" });
-  assert.equal(response.body.length, 1);
-  response = await route.POST(request(new File(["not pdf"], "x.pdf")));
-  assert.equal(response.status, 400);
+  assert.equal((await get("nom=RABE&prenom=emilie")).body.length, 1);
+  assert.equal((await get("dossard=12")).body[0].dossard, "12");
+  assert.equal((await get("admin=count")).body.count, 1);
+  assert.equal((await post({ action: "finish", path: "../unexpected.pdf", metadata })).status, 400);
+  response = await post({ action: "prepare" });
+  files.set(response.body.path, new Blob(["not pdf"]));
+  assert.equal((await post({ action: "finish", path: response.body.path, metadata })).status, 400);
+  assert.equal(files.has(response.body.path), false);
+  response = await post({ action: "prepare" });
+  files.set(response.body.path, new Blob(["%PDF-content"]));
   failInsert = true;
-  response = await route.POST(request(new File(["%PDF-content"], "x.pdf")));
-  assert.equal(response.status, 400);
-  assert.equal(uploaded.length, 1);
+  assert.equal((await post({ action: "finish", path: response.body.path, metadata })).status, 400);
+  assert.equal(files.has(response.body.path), false);
+  failInsert = false;
+  assert.equal((await route.DELETE()).body.deleted, 1);
+  assert.equal(rows.length, 0);
+  assert.equal(files.has(firstPath), false);
+  assert.equal((await route.DELETE()).body.deleted, 0);
+  rows = Array.from({ length: 101 }, (_, i) => ({ id: i + 1, fichier_pdf: `legacy-${i}.pdf` }));
+  assert.equal((await route.DELETE()).body.deleted, 100);
+  assert.equal((await route.DELETE()).body.deleted, 1);
+  assert.equal((await route.DELETE()).body.deleted, 0);
   console.log("certificats API: OK");
 })().catch(error => { console.error(error); process.exitCode = 1; });

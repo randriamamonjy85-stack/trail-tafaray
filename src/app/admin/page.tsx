@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { COURSES } from "@/lib/types";
-import CertificatsAdmin from "@/components/admin/CertificatsAdmin";
 import SponsorsAdmin from "@/components/admin/SponsorsAdmin";
 import CategoriesAdmin from "@/components/admin/CategoriesAdmin";
 import CoursesAdmin from "@/components/admin/CoursesAdmin";
@@ -1438,18 +1437,17 @@ export default function AdminPage() {
         <FooterAdmin settings={settings} setSettings={setSettings} saveSettings={saveSettings} />
       )}
       {tab === "courses" && <CoursesAdmin />}
-      {tab === "certificats" && <CertificatsAdmin />}
+      {tab === "certificats" && <CertificatsZipAdmin />}
       {tab === "sponsors" && <SponsorsAdmin />}
 
       {tab === "resultats" && (
         <div className="space-y-4">
-          <CertificatsZipAdmin />
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-950">
             <p className="font-semibold">Saisie manuelle des temps désactivée</p>
             <p className="mt-1">
               La source officielle est TMH / GmCAP. Utilisez l&apos;onglet{" "}
-              <strong>Certificats</strong> pour importer le fichier résultats-certificats
-              (13 colonnes). L&apos;ancien import JSON n&apos;est plus accepté par le serveur.
+              <strong>Certificats</strong> pour importer le pack ZIP préparé dans TMH.
+              L&apos;ancien import JSON n&apos;est plus accepté par le serveur.
             </p>
           </div>
         </div>

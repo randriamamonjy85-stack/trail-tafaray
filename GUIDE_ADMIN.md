@@ -9,11 +9,11 @@ Connexion admin : `https://VOTRE-SITE.vercel.app/admin`
 
 1. Exécuter `supabase/migrations/20261211_certificats.sql` dans Supabase et déployer le site.
 2. Dans TMH → Certificats, vérifier les modèles par course puis exporter le pack ZIP.
-3. Dans Admin → Résultats → Certificats finisher, importer ce ZIP. En cas d'interruption, les certificats déjà importés restent publiés ; le même ZIP peut être réimporté.
+3. Dans Admin → Certificats, importer ce ZIP. Les PDF sont envoyés directement vers Supabase par groupes de cinq. En cas d'annulation ou d'erreur, les envois en cours se terminent et les certificats déjà importés restent publiés ; le même ZIP peut être réimporté.
 4. Les coureurs recherchent leur certificat sur `/certificats` par dossard ou nom et prénom.
 
 Les PDF sont publics dans le bucket `certificats` : toute personne disposant de leur lien peut les consulter. Un nouvel import remplace l'entrée correspondant à la même course et au même dossard ; il ne retire pas les autres entrées.
-Ce parcours ZIP est distinct de l'onglet Admin → Certificats et de la page `/certificat`.
+L'ancien lien `/certificat` redirige vers `/certificats`. Le bouton de réinitialisation supprime après confirmation les certificats publiés et leurs PDF associés ; il ne supprime pas les fichiers devenus orphelins lors d'anciens imports.
 
 ---
 

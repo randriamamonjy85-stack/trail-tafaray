@@ -26,6 +26,7 @@ describe("isSponsorExcludedPath", () => {
     expect(isSponsorExcludedPath("/admin")).toBe(true);
     expect(isSponsorExcludedPath("/admin/foo")).toBe(true);
     expect(isSponsorExcludedPath("/certificat")).toBe(true);
+    expect(isSponsorExcludedPath("/certificats")).toBe(true);
   });
   it("autorise l'accueil et partenaires", () => {
     expect(isSponsorExcludedPath("/")).toBe(false);

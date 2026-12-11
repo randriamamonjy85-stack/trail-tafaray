@@ -10,6 +10,8 @@ import DocumentsAdmin from "@/components/admin/DocumentsAdmin";
 import AuditAdmin from "@/components/admin/AuditAdmin";
 import FooterAdmin from "@/components/admin/FooterAdmin";
 import CertificatsZipAdmin from "@/components/admin/CertificatsZipAdmin";
+import { useCertificatsImport } from "@/components/admin/useCertificatsImport";
+import ResultatsAdmin from "@/components/admin/ResultatsAdmin";
 
 type Tab =
   | "inscriptions"
@@ -193,6 +195,14 @@ export default function AdminPage() {
   }
   const adminOk = sessionKey !== "" && gate.id === sessionKey && gate.status === "ok";
   const adminDenied = sessionKey !== "" && gate.id === sessionKey && gate.status === "denied";
+  const certificatsImport = useCertificatsImport(adminOk);
+
+  useEffect(() => {
+    if (!certificatsImport.importing) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [certificatsImport.importing]);
 
   useEffect(() => {
     if (!sessionKey) return;
@@ -624,6 +634,21 @@ export default function AdminPage() {
         </header>
 
         <div className="flex-1 p-4 sm:p-6 lg:p-8">
+          {certificatsImport.importing && (
+            <div role="status" className="mb-4 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-blue-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>Import des certificats : {certificatsImport.total ? `${certificatsImport.done} / ${certificatsImport.total} — ${Math.round(certificatsImport.done / certificatsImport.total * 100)} %` : "préparation…"}</span>
+                <button type="button" onClick={() => setTab("certificats")} className="underline">Voir l&apos;import</button>
+              </div>
+              {certificatsImport.total > 0 && <progress className="w-full" value={certificatsImport.done} max={certificatsImport.total} aria-label="Progression de l’import en arrière-plan" />}
+            </div>
+          )}
+          {!certificatsImport.busy && certificatsImport.message && tab !== "certificats" && (
+            <div role="status" className="mb-4 bg-stone-50 border border-stone-200 rounded-xl px-4 py-3 text-sm text-stone-800">
+              {certificatsImport.message}{" "}
+              <button type="button" onClick={() => setTab("certificats")} className="underline">Voir les certificats</button>
+            </div>
+          )}
           {message && (
             <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm">
               {message}
@@ -1437,20 +1462,11 @@ export default function AdminPage() {
         <FooterAdmin settings={settings} setSettings={setSettings} saveSettings={saveSettings} />
       )}
       {tab === "courses" && <CoursesAdmin />}
-      {tab === "certificats" && <CertificatsZipAdmin />}
+      {tab === "certificats" && <CertificatsZipAdmin upload={certificatsImport} />}
       {tab === "sponsors" && <SponsorsAdmin />}
 
       {tab === "resultats" && (
-        <div className="space-y-4">
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-950">
-            <p className="font-semibold">Saisie manuelle des temps désactivée</p>
-            <p className="mt-1">
-              La source officielle est TMH / GmCAP. Utilisez l&apos;onglet{" "}
-              <strong>Certificats</strong> pour importer le pack ZIP préparé dans TMH.
-              L&apos;ancien import JSON n&apos;est plus accepté par le serveur.
-            </p>
-          </div>
-        </div>
+        <ResultatsAdmin openCertificats={() => setTab("certificats")} importing={certificatsImport.importing} visible={settings.resultats_visibles} />
       )}
           </div>
         </div>

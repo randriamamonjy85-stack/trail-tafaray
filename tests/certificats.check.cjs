@@ -19,6 +19,7 @@ const files = new Map();
 let failInsert = false;
 let authorized = true;
 let nextId = 0;
+const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const storage = {
   createSignedUploadUrl: async () => ({ data: { token: "signed-token" }, error: null }),
   download: async name => files.has(name) ? { data: files.get(name), error: null } : { data: null, error: {} },
@@ -28,21 +29,28 @@ const storage = {
 const db = {
   storage: { from: () => storage },
   from: () => ({
-    upsert: async value => {
-      if (failInsert) return { error: { message: "insertion refusée" } };
-      rows = rows.filter(row => row.course !== value.course || row.dossard !== value.dossard);
-      rows.push({ ...value, id: ++nextId });
-      return { error: null };
-    },
+    upsert: (value, options) => ({
+      select: async () => {
+        if (failInsert) return { error: { message: "insertion refusée" } };
+        const existing = rows.find(row => row.course === value.course && row.dossard === value.dossard);
+        if (existing && options.ignoreDuplicates) return { data: [], error: null };
+        rows = rows.filter(row => row !== existing);
+        rows.push({ ...value, id: existing?.id || uuid(++nextId) });
+        return { data: [{ id: rows[rows.length - 1].id }], error: null };
+      }
+    }),
     delete: () => ({ in: async (_, ids) => { rows = rows.filter(row => !ids.includes(row.id)); return { error: null }; } }),
     select: (_, options) => {
       if (options?.head) return Promise.resolve({ count: rows.length, error: null });
       const filters = [];
       let max = Infinity;
+      let after = "";
       const query = {
         limit: n => { max = n; return query; },
+        order: () => query,
+        gt: (_, value) => { after = value; return query; },
         eq: (key, value) => { filters.push([key, value]); return query; },
-        then: resolve => resolve({ data: rows.filter(row => filters.every(([key, value]) => row[key] === value)).slice(0, max), error: null })
+        then: resolve => resolve({ data: rows.filter(row => row.id > after && filters.every(([key, value]) => row[key] === value)).sort((a, b) => a.id.localeCompare(b.id)).slice(0, max), error: null })
       };
       return query;
     }
@@ -62,6 +70,7 @@ const get = query => route.GET({ url: "https://example.test/api/certificats?" + 
   authorized = false;
   assert.equal((await post({ action: "prepare" })).status, 401);
   assert.equal((await get("admin=count")).status, 401);
+  assert.equal((await get("admin=keys")).status, 401);
   assert.equal((await route.DELETE()).status, 401);
   authorized = true;
   let response = await post({ action: "prepare" });
@@ -71,9 +80,24 @@ const get = query => route.GET({ url: "https://example.test/api/certificats?" + 
   response = await post({ action: "finish", path: firstPath, metadata });
   assert.equal(response.status, 200);
   assert.equal(rows[0].nom_normalise, "rabe");
+  assert.equal(rows[0].sexe, null);
   assert.equal((await get("nom=RABE&prenom=emilie")).body.length, 1);
   assert.equal((await get("dossard=12")).body[0].dossard, "12");
   assert.equal((await get("admin=count")).body.count, 1);
+  assert.equal((await get("admin=keys")).body.rows.length, 1);
+  assert.equal((await get("admin=keys&after=invalid")).status, 400);
+  response = await post({ action: "prepare" });
+  files.set(response.body.path, new Blob(["%PDF-content"]));
+  const duplicate = await post({ action: "finish", path: response.body.path, metadata: { ...metadata, sexe: "F" }, resume: true });
+  assert.equal(duplicate.body.skipped, true);
+  assert.equal(rows[0].sexe, null);
+  assert.equal(files.has(response.body.path), false);
+  response = await post({ action: "prepare" });
+  files.set(response.body.path, new Blob(["%PDF-content"]));
+  const secondMetadata = { ...metadata, dossard: "13", sexe: "F" };
+  assert.equal((await post({ action: "finish", path: response.body.path, metadata: secondMetadata, resume: true })).body.skipped, false);
+  assert.equal(rows.find(row => row.dossard === "13").sexe, "F");
+  assert.equal((await get(`admin=keys&after=${uuid(1)}`)).body.rows.length, 1);
   assert.equal((await post({ action: "finish", path: "../unexpected.pdf", metadata })).status, 400);
   response = await post({ action: "prepare" });
   files.set(response.body.path, new Blob(["not pdf"]));
@@ -85,11 +109,11 @@ const get = query => route.GET({ url: "https://example.test/api/certificats?" + 
   assert.equal((await post({ action: "finish", path: response.body.path, metadata })).status, 400);
   assert.equal(files.has(response.body.path), false);
   failInsert = false;
-  assert.equal((await route.DELETE()).body.deleted, 1);
+  assert.equal((await route.DELETE()).body.deleted, 2);
   assert.equal(rows.length, 0);
   assert.equal(files.has(firstPath), false);
   assert.equal((await route.DELETE()).body.deleted, 0);
-  rows = Array.from({ length: 101 }, (_, i) => ({ id: i + 1, fichier_pdf: `legacy-${i}.pdf` }));
+  rows = Array.from({ length: 101 }, (_, i) => ({ id: uuid(i + 1), fichier_pdf: `legacy-${i}.pdf` }));
   assert.equal((await route.DELETE()).body.deleted, 100);
   assert.equal((await route.DELETE()).body.deleted, 1);
   assert.equal((await route.DELETE()).body.deleted, 0);

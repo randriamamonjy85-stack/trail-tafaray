@@ -7,13 +7,15 @@ Connexion admin : `https://VOTRE-SITE.vercel.app/admin`
 
 ## Certificats finisher
 
-1. Exécuter `supabase/migrations/20261211_certificats.sql` dans Supabase et déployer le site.
+1. Exécuter `supabase/migrations/20261211_certificats.sql` puis `supabase/migrations/20261211150000_certificats_sexe.sql` dans Supabase avant de déployer le site.
 2. Dans TMH → Certificats, vérifier les modèles par course puis exporter le pack ZIP.
-3. Dans Admin → Certificats, importer ce ZIP. Les PDF sont envoyés directement vers Supabase par groupes de cinq. En cas d'annulation ou d'erreur, les envois en cours se terminent et les certificats déjà importés restent publiés ; le même ZIP peut être réimporté.
+3. Dans Admin → Certificats, importer ce ZIP. Les PDF sont envoyés directement vers Supabase par groupes de cinq. La reprise cochée par défaut ignore les certificats déjà publiés pour la même course et le même dossard. Décocher cette option permet de les remplacer.
 4. Les coureurs recherchent leur certificat sur `/certificats` par dossard ou nom et prénom.
 
-Les PDF sont publics dans le bucket `certificats` : toute personne disposant de leur lien peut les consulter. Un nouvel import remplace l'entrée correspondant à la même course et au même dossard ; il ne retire pas les autres entrées.
+Les PDF sont publics dans le bucket `certificats` : toute personne disposant de leur lien peut les consulter. Avec la reprise désactivée, un nouvel import remplace l'entrée correspondant à la même course et au même dossard ; il ne retire pas les autres entrées.
 L'ancien lien `/certificat` redirige vers `/certificats`. Le bouton de réinitialisation supprime après confirmation les certificats publiés et leurs PDF associés ; il ne supprime pas les fichiers devenus orphelins lors d'anciens imports.
+
+L'import continue pendant la navigation entre les onglets de l'administration, mais pas si la page est fermée ou rechargée. Après une coupure, sélectionnez à nouveau le même ZIP pour reprendre ; les envois déjà terminés ne sont pas répétés. Le sexe des certificats importés avant cette mise à jour reste inconnu et ces lignes apparaissent uniquement dans le filtre « Tous ». Pour afficher les classements, activez « Résultats visibles » dans Admin → Visibilité modules.
 
 ---
 

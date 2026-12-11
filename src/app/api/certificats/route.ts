@@ -15,6 +15,22 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ count }, { headers: { "Cache-Control": "no-store" } });
   }
+  if (url.searchParams.get("admin") === "keys") {
+    const gate = await requireAdminSession();
+    if (gate.response) return gate.response;
+    const after = url.searchParams.get("after");
+    if (after && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(after)) {
+      return NextResponse.json({ error: "Curseur invalide." }, { status: 400 });
+    }
+    let query = gate.admin!.from("certificats_finishers").select("id,course,dossard").order("id").limit(500);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query;
+    if (error) {
+      console.error("[certificats] liste des clés", error);
+      return NextResponse.json({ error: "Lecture des certificats publiés impossible." }, { status: 500 });
+    }
+    return NextResponse.json({ rows: data, next: data.length ? data[data.length - 1].id : null }, { headers: { "Cache-Control": "no-store" } });
+  }
   const dossard = (url.searchParams.get("dossard") || "").trim();
   const nom = normaliserNom(url.searchParams.get("nom") || "");
   const prenom = normaliserNom(url.searchParams.get("prenom") || "");
@@ -76,16 +92,30 @@ export async function POST(request: Request) {
       return n;
     };
     const dossard = text("dossard", true), nom = text("nom", true), prenom = text("prenom", true), course = text("course", true);
-    const metadata = { dossard, nom, prenom, course, categorie: text("categorie"), temps: text("temps"),
+    const rawSexe = text("sexe").toUpperCase();
+    const sexe = rawSexe === "" ? null : rawSexe === "F" || rawSexe === "FEMME" ? "F" : rawSexe === "H" || rawSexe === "M" || rawSexe === "HOMME" ? "H" : null;
+    if (rawSexe && !sexe) throw new Error("Sexe invalide : " + rawSexe);
+    const metadata = { dossard, nom, prenom, course, sexe, categorie: text("categorie"), temps: text("temps"),
       rang_scratch: rank("rang_scratch"), rang_sexe: rank("rang_sexe"), rang_cat: rank("rang_cat"),
       nom_normalise: normaliserNom(nom), prenom_normalise: normaliserNom(prenom), updated_at: new Date().toISOString() };
     const { data: file, error: downloadError } = await storage.download(path);
     if (downloadError || !file) throw new Error("PDF envoyé introuvable.");
     if (file.size < 5 || file.size > 10 * 1024 * 1024 ||
         await file.slice(0, 5).text() !== "%PDF-") throw new Error("Fichier PDF invalide ou trop volumineux.");
-    const result = await gate.admin!.from("certificats_finishers").upsert({ ...metadata, fichier_pdf: path }, { onConflict: "course,dossard" });
+    const result = await gate.admin!.from("certificats_finishers").upsert(
+      { ...metadata, fichier_pdf: path },
+      { onConflict: "course,dossard", ignoreDuplicates: body.resume === true }
+    ).select("id");
     if (result.error) throw new Error(result.error.message);
-    return NextResponse.json({ success: true });
+    if (result.data.length === 0) {
+      const cleanup = await storage.remove([path]);
+      if (cleanup.error) {
+        console.error("[certificats] nettoyage du doublon", cleanup.error);
+        return NextResponse.json({ error: "Certificat déjà publié, mais nettoyage du PDF impossible." }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, skipped: true });
+    }
+    return NextResponse.json({ success: true, skipped: false });
   } catch (error) {
     const cleanup = await storage.remove([path]);
     if (cleanup.error) console.error("[certificats] nettoyage du PDF impossible", cleanup.error);

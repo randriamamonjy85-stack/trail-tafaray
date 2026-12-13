@@ -15,11 +15,13 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
   const [sexe, setSexe] = useState("");
   const [categorie, setCategorie] = useState("");
   const [recherche, setRecherche] = useState("");
+  const [filtresOuverts, setFiltresOuverts] = useState(false);
   const regionRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableSectionElement>(null);
   const courses = useMemo(() => [...new Set(resultats.map((r) => r.course).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [resultats]);
   const categories = useMemo(() => [...new Set(resultats.map((r) => r.categorie).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [resultats]);
   const rows = useMemo(() => filtrerResultats(resultats, { course, sexe, categorie, recherche }), [resultats, course, sexe, categorie, recherche]);
+  const nombreFiltres = [course, sexe, categorie, recherche.trim()].filter(Boolean).length;
 
   useEffect(() => {
     const region = regionRef.current;
@@ -47,12 +49,27 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
       window.removeEventListener("resize", schedule);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [rows]);
+  }, [rows, filtresOuverts]);
 
   return (
     <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-4">
-      <h1 className="text-3xl font-bold text-[#1F2C3F] mb-2">Résultats</h1>
-      <div className="rounded-2xl border border-stone-200 bg-white p-3 mb-2">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold text-[#1F2C3F]">Résultats</h1>
+        <button
+          type="button"
+          aria-expanded={filtresOuverts}
+          aria-controls="filtres-resultats"
+          onClick={() => setFiltresOuverts((ouvert) => !ouvert)}
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
+        >
+          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 5h16l-6.5 7.5v5L10.5 19v-6.5L4 5Z" />
+          </svg>
+          Filtres
+          {nombreFiltres > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-800 px-1 text-xs text-white" aria-label={`${nombreFiltres} filtre(s) actif(s)`}>{nombreFiltres}</span>}
+        </button>
+      </div>
+      <div id="filtres-resultats" hidden={!filtresOuverts} className="rounded-2xl border border-stone-200 bg-white p-3 mb-2">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <label className="text-xs font-semibold text-stone-600">Course
             <select className={`${inputClass} mt-1`} value={course} onChange={(e) => setCourse(e.target.value)}>
@@ -73,6 +90,13 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
             <input type="search" className={`${inputClass} mt-1`} placeholder="Nom, prénom ou dossard" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
           </label>
         </div>
+        {nombreFiltres > 0 && (
+          <div className="mt-3 flex justify-end">
+            <button type="button" onClick={() => { setCourse(""); setSexe(""); setCategorie(""); setRecherche(""); }} className="text-xs font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900">
+              Réinitialiser
+            </button>
+          </div>
+        )}
       </div>
       <p className="mb-1 text-xs text-stone-500">{rows.length} résultat(s)</p>
       <p className="mb-1 text-xs text-stone-500 md:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>

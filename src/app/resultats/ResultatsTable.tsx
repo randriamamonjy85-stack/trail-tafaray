@@ -115,7 +115,7 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
               return <tr key={r.id} className={`border-t border-stone-100 ${participante ? "bg-pink-50/40 text-pink-600 hover:bg-pink-50" : "hover:bg-stone-50"}`}>
                 <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} participante={participante} /></td>
                 <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.dossard}</td>
-                <td className={`break-words px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}>{r.prenom} {r.nom}</td>
+                <td className={`break-words px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}><strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}</td>
                 <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.course}</td>
                 <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.categorie || "—"}</td>
                 <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono">{r.temps || "—"}</td>

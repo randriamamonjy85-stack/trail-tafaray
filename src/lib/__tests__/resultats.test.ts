@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { filtrerResultats, type ResultatFinisher } from "@/lib/resultats";
-import { cleCertificat } from "@/lib/certificats";
+import { cleCertificat, normaliserNationalite } from "@/lib/certificats";
 
 const row = (values: Partial<ResultatFinisher>): ResultatFinisher => ({
-  id: "1", dossard: "10", nom: "RABÉ", prenom: "Aina", course: "Trail",
+  id: "1", dossard: "10", nom: "RABÉ", prenom: "Aina", nationalite: "MDG", course: "Trail",
   categorie: "SEF", sexe: "F", temps: "01:25:00", rang_scratch: 7,
   rang_sexe: 2, rang_cat: 1, ...values,
 });
@@ -28,5 +28,12 @@ describe("classements des certificats", () => {
   it("identifie les reprises par course et dossard normalisés", () => {
     expect(cleCertificat(" Trail ", " 12 ")).toBe(cleCertificat("Trail", "12"));
     expect(cleCertificat("VTT", "12")).not.toBe(cleCertificat("Trail", "12"));
+  });
+  it("normalise les nationalités, les alias et les valeurs manquantes", () => {
+    expect(normaliserNationalite("", " fra ")).toBe("FRA");
+    expect(normaliserNationalite(undefined, undefined, "Réunion")).toBe("REU");
+    expect(normaliserNationalite(undefined, undefined, undefined, "us")).toBe("US");
+    expect(normaliserNationalite()).toBe("MDG");
+    expect(normaliserNationalite("pays inconnu")).toBeNull();
   });
 });

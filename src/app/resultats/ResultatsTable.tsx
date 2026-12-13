@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { estParticipante, filtrerResultats, type ResultatFinisher } from "@/lib/resultats";
 import { sanitizeSearch } from "@/lib/sanitize";
+import Drapeau from "./Drapeau";
 
 const inputClass = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800";
 const headerHeight = 73;
@@ -34,7 +35,7 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
     let frame = 0;
     const update = () => {
       frame = 0;
-      if (window.innerWidth >= 768) {
+      if (window.innerWidth >= 1024) {
         region.style.removeProperty("--mobile-sticky-offset");
         return;
       }
@@ -104,28 +105,29 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
         )}
       </div>
       <p className="mb-1 text-xs text-stone-500">{rows.length} résultat(s)</p>
-      <p className="mb-1 text-xs text-stone-500 md:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
-      <div ref={regionRef} role="region" aria-label="Classement, défilement du tableau" tabIndex={0} className="overflow-x-auto md:overflow-visible overscroll-x-contain bg-white rounded-2xl border border-stone-200">
-        <table className="w-full min-w-[904px] table-fixed border-collapse text-[13px] leading-[16px] text-left">
+      <p className="mb-1 text-xs text-stone-500 lg:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
+      <div ref={regionRef} role="region" aria-label="Classement, défilement du tableau" tabIndex={0} className="overflow-x-auto lg:overflow-visible overscroll-x-contain bg-white rounded-2xl border border-stone-200">
+        <table className="w-full min-w-[918px] table-fixed border-collapse text-[13px] leading-[16px] text-left">
           <colgroup>
-            <col className="w-16" /><col className="w-24" /><col className="w-[200px]" /><col className="w-36" />
-            <col className="w-24" /><col className="w-28" /><col className="w-24" /><col className="w-24" />
+            <col className="w-[64px]" /><col className="w-[80px]" /><col className="w-auto" /><col className="w-[64px]" /><col className="w-[150px]" />
+            <col className="w-[85px]" /><col className="w-[95px]" /><col className="w-[85px]" /><col className="w-[85px]" />
           </colgroup>
           <thead ref={headRef} className="text-stone-700">
-            <tr>{["Rang", "Dossard", "Participant", "Course", "Catégorie", "Temps", "Rang H/F", "Rang Cat."].map((label) => <th key={label} scope="col" className="sticky top-0 md:top-[73px] z-30 whitespace-nowrap bg-[#f8fafc] shadow-[0_1px_0_#e2e8f0] [transform:translateY(var(--mobile-sticky-offset,0px))] md:[transform:none] px-[3px] sm:px-[10px] py-[7px]">{label}</th>)}</tr>
+            <tr>{["Rang", "Dossard", "Participant", "Nat.", "Course", "Catégorie", "Temps", "Rang H/F", "Rang Cat."].map((label) => <th key={label} scope="col" className={`sticky top-0 lg:top-[73px] z-30 whitespace-nowrap bg-[#f8fafc] shadow-[0_1px_0_#e2e8f0] [transform:translateY(var(--mobile-sticky-offset,0px))] lg:[transform:none] px-[3px] sm:px-[6px] py-[7px] ${label === "Nat." ? "text-center" : ""}`}>{label}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-stone-500">Aucun résultat trouvé.</td></tr> : rows.map((r) => {
+            {rows.length === 0 ? <tr><td colSpan={9} className="p-8 text-center text-stone-500">Aucun résultat trouvé.</td></tr> : rows.map((r) => {
               const participante = estParticipante(r);
               return <tr key={r.id} className={`border-t border-stone-100 ${participante ? "bg-pink-50/40 text-pink-600 hover:bg-pink-50" : "hover:bg-stone-50"}`}>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_scratch} participante={participante} /></td>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.dossard}</td>
-                <td className={`break-words px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}><strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}</td>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.course}</td>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">{r.categorie || "—"}</td>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono">{r.temps || "—"}</td>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_sexe} participante={participante} /></td>
-                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><Rang value={r.rang_cat} participante={participante} /></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><div className="truncate" title={r.rang_scratch?.toString()}><Rang value={r.rang_scratch} participante={participante} /></div></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><span title={r.dossard} className="block truncate">{r.dossard}</span></td>
+                <td className={`[overflow-wrap:anywhere] px-[3px] sm:px-[10px] py-[7px] font-medium ${participante ? "" : "text-[#0f172a]"}`}><strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}</td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] text-center"><Drapeau nationalite={r.nationalite} /></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><span title={r.course} className="block truncate">{r.course}</span></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><span title={r.categorie} className="block truncate">{r.categorie || "—"}</span></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono"><span title={r.temps} className="block truncate">{r.temps || "—"}</span></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><div className="truncate" title={r.rang_sexe?.toString()}><Rang value={r.rang_sexe} participante={participante} /></div></td>
+                <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><div className="truncate" title={r.rang_cat?.toString()}><Rang value={r.rang_cat} participante={participante} /></div></td>
               </tr>;
             })}
           </tbody>

@@ -7,7 +7,7 @@ export async function chargerResultats(): Promise<ResultatFinisher[]> {
   let after: string | null = null;
   while (true) {
     let query = supabase.from("certificats_finishers")
-      .select("id,dossard,nom,prenom,course,categorie,sexe,temps,rang_scratch,rang_sexe,rang_cat")
+      .select("id,dossard,nom,prenom,nationalite,course,categorie,sexe,temps,rang_scratch,rang_sexe,rang_cat")
       .order("id").limit(500);
     if (after) query = query.gt("id", after);
     const { data, error } = await query;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminSession } from "@/lib/supabase/require-admin";
-import { normaliserNom } from "@/lib/certificats";
+import { normaliserNationalite, normaliserNom } from "@/lib/certificats";
 import { clientIp, enforceLimits, RateLimitUnavailableError } from "@/lib/rate-limit-shared";
 import { sanitizeSearch, sanitizeText } from "@/lib/sanitize";
 
@@ -130,10 +130,12 @@ export async function POST(request: Request) {
       return n;
     };
     const dossard = text("dossard", true), nom = text("nom", true), prenom = text("prenom", true), course = text("course", true);
+    const nationalite = normaliserNationalite(row.nationalite, row.nationality, row.pays, row.nat);
+    if (!nationalite) throw new Error("Nationalité invalide : indiquez un code pays ISO.");
     const rawSexe = text("sexe").toUpperCase();
     const sexe = rawSexe === "" ? null : rawSexe === "F" || rawSexe === "FEMME" ? "F" : rawSexe === "H" || rawSexe === "M" || rawSexe === "HOMME" ? "H" : null;
     if (rawSexe && !sexe) throw new Error("Sexe invalide : " + rawSexe);
-    const metadata = { dossard, nom, prenom, course, sexe, categorie: text("categorie"), temps: text("temps"),
+    const metadata = { dossard, nom, prenom, nationalite, course, sexe, categorie: text("categorie"), temps: text("temps"),
       rang_scratch: rank("rang_scratch"), rang_sexe: rank("rang_sexe"), rang_cat: rank("rang_cat"),
       nom_normalise: normaliserNom(nom), prenom_normalise: normaliserNom(prenom), updated_at: new Date().toISOString() };
     const { data: file, error: downloadError } = await storage.download(path);

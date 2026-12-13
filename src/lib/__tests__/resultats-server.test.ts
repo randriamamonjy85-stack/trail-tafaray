@@ -35,6 +35,7 @@ describe("chargement des résultats publiés", () => {
     const rows = await chargerResultats();
     expect(rows).toHaveLength(5);
     expect(mocks.fields).not.toContain("fichier_pdf");
+    expect(mocks.fields).toContain("nationalite");
     expect(rows[4]).not.toHaveProperty("url");
     expect(rows[4]).not.toHaveProperty("fichier_pdf");
   });

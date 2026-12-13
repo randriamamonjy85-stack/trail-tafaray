@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { cleCertificat, type CertificatIndex } from "@/lib/certificats";
+import { cleCertificat, normaliserNationalite, type CertificatIndex } from "@/lib/certificats";
 import { createClient } from "@/lib/supabase/client";
 
 type PublishedKey = { id: string; course: string; dossard: string };
@@ -18,7 +18,6 @@ async function api(method: string, body?: object) {
   if (!response.ok) throw new Error(data.error || "Opération impossible.");
   return data;
 }
-
 export async function publishedKeys(): Promise<PublishedKey[]> {
   const rows: PublishedKey[] = [];
   let after: string | null = null;
@@ -102,6 +101,9 @@ export function useCertificatsImport(enabled: boolean) {
           typeof row.course !== "string" || !row.course.trim() ||
           typeof row.fichier_pdf !== "string" || !/^certificats\/[^/\\\x00-\x1f]+\.pdf$/i.test(row.fichier_pdf) || !zip.file(row.fichier_pdf)) {
           throw new Error("L’index contient un certificat invalide ou un PDF absent.");
+        }
+        if (!normaliserNationalite(row.nationalite, row.nationality, row.pays, row.nat)) {
+          throw new Error("Nationalité invalide pour le dossard " + row.dossard + " : indiquez un code pays ISO.");
         }
         const key = cleCertificat(row.course, row.dossard);
         if (seen.has(key)) throw new Error("Dossard en double pour une course : " + row.dossard);

@@ -8,6 +8,7 @@ export default function CertificatsZipAdmin({ upload }: { upload: CertificatsImp
     <div className="bg-white rounded-2xl border border-stone-200 p-6 max-w-3xl space-y-4">
       <h2 className="text-xl font-bold text-[#1F2C3F]">Certificats finisher</h2>
       <p className="text-sm text-stone-600">Importez le ZIP préparé dans Trail Master Hub. Décochez la reprise pour remplacer les certificats existants.</p>
+      <p className="text-sm text-stone-600">Pour actualiser la nationalité des certificats déjà publiés, décochez la reprise et réimportez le pack.</p>
       <p className="text-sm font-medium">{published === null ? "Nombre de certificats indisponible." : `${published} certificat(s) publié(s).`}</p>
       <input type="file" accept=".zip,application/zip" disabled={busy} onChange={(e) => setFile(e.target.files?.[0] || null)} />
       {file && <p className="text-sm text-stone-600">{file.name}</p>}

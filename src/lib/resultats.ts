@@ -5,6 +5,7 @@ export type ResultatFinisher = {
   dossard: string;
   nom: string;
   prenom: string;
+  nationalite: string;
   course: string;
   categorie: string;
   sexe: "H" | "M" | "F" | "" | null;

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { estParticipante, filtrerResultats, type ResultatFinisher } from "@/lib/resultats";
+import { sanitizeSearch } from "@/lib/sanitize";
 
 const inputClass = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800";
 const headerHeight = 73;
@@ -20,7 +21,10 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
   const headRef = useRef<HTMLTableSectionElement>(null);
   const courses = useMemo(() => [...new Set(resultats.map((r) => r.course).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [resultats]);
   const categories = useMemo(() => [...new Set(resultats.map((r) => r.categorie).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [resultats]);
-  const rows = useMemo(() => filtrerResultats(resultats, { course, sexe, categorie, recherche }), [resultats, course, sexe, categorie, recherche]);
+  const rows = useMemo(() => {
+    const clean = sanitizeSearch(recherche);
+    return clean === null ? [] : filtrerResultats(resultats, { course, sexe, categorie, recherche: clean });
+  }, [resultats, course, sexe, categorie, recherche]);
   const nombreFiltres = [course, sexe, categorie, recherche.trim()].filter(Boolean).length;
 
   useEffect(() => {
@@ -87,7 +91,8 @@ export default function ResultatsTable({ resultats }: { resultats: ResultatFinis
             </select>
           </label>
           <label className="text-xs font-semibold text-stone-600">Recherche
-            <input type="search" className={`${inputClass} mt-1`} placeholder="Nom, prénom ou dossard" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+            <input type="search" maxLength={60} aria-invalid={sanitizeSearch(recherche) === null} className={`${inputClass} mt-1`} placeholder="Nom, prénom ou dossard" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+            {sanitizeSearch(recherche) === null && <span role="alert" className="mt-1 block text-red-700">Caractères spéciaux interdits dans la recherche.</span>}
           </label>
         </div>
         {nombreFiltres > 0 && (

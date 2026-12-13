@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminSession } from "@/lib/supabase/require-admin";
 import { normaliserNom } from "@/lib/certificats";
-import { clientIp, enforceLimits } from "@/lib/rate-limit-shared";
+import { clientIp, enforceLimits, RateLimitUnavailableError } from "@/lib/rate-limit-shared";
+import { sanitizeSearch, sanitizeText } from "@/lib/sanitize";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -32,19 +33,30 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ rows: data, next: data.length ? data[data.length - 1].id : null }, { headers: { "Cache-Control": "no-store" } });
   }
-  const dossard = (url.searchParams.get("dossard") || "").trim();
-  const rawNom = url.searchParams.get("nom") || "";
-  const nom = normaliserNom(rawNom).replace(/\s+/g, "");
-  if (!dossard || !nom || dossard.length > 50 || rawNom.length > 200 || nom.length > 100) {
-    return NextResponse.json({ error: "Indiquez votre dossard et votre nom de famille." }, { status: 400 });
-  }
   const supabase = createAdminClient();
-  const allowed = await enforceLimits(supabase, [
-    { prefix: "cert-zip-ip-min", raw: clientIp(request), limit: 8, windowMs: 60_000 },
-    { prefix: "cert-zip-ip-hour", raw: clientIp(request), limit: 40, windowMs: 3_600_000 },
-    { prefix: "cert-zip-bib-hour", raw: dossard, limit: 20, windowMs: 3_600_000 },
-  ]);
-  if (!allowed) return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
+  try {
+    if (!await enforceLimits(supabase, [
+      { prefix: "cert-zip-ip-min", raw: clientIp(request), limit: 8, windowMs: 60_000 },
+      { prefix: "cert-zip-ip-hour", raw: clientIp(request), limit: 40, windowMs: 3_600_000 },
+    ], true)) return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
+  } catch (error) {
+    if (!(error instanceof RateLimitUnavailableError)) throw error;
+    return NextResponse.json({ error: "Recherche temporairement indisponible." }, { status: 503 });
+  }
+  const dossard = sanitizeSearch(url.searchParams.get("dossard"), 25);
+  const rawNom = sanitizeSearch(url.searchParams.get("nom"), 60);
+  const nom = rawNom ? normaliserNom(rawNom).replace(/\s+/g, "") : "";
+  if (!dossard || !nom) {
+    return NextResponse.json({ error: "Indiquez un dossard et un nom valides, sans caractères spéciaux." }, { status: 400 });
+  }
+  try {
+    if (!await enforceLimits(supabase, [
+      { prefix: "cert-zip-bib-hour", raw: dossard, limit: 20, windowMs: 3_600_000 },
+    ], true)) return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
+  } catch (error) {
+    if (!(error instanceof RateLimitUnavailableError)) throw error;
+    return NextResponse.json({ error: "Recherche temporairement indisponible." }, { status: 503 });
+  }
   const results: { dossard: string; nom: string; prenom: string; course: string; temps: string | null; rang_scratch: number | null; url: string }[] = [];
   let after: string | null = null;
   while (true) {
@@ -104,8 +116,10 @@ export async function POST(request: Request) {
     if (!body.metadata || typeof body.metadata !== "object" || Array.isArray(body.metadata)) throw new Error("Données invalides");
     const row = body.metadata as Record<string, unknown>;
     const text = (key: string, required = false) => {
-      const v = row[key] == null ? "" : String(row[key]).trim();
-      if (v.length > 200 || (required && !v)) throw new Error("Champ invalide : " + key);
+      const input = row[key] == null ? "" : String(row[key]);
+      const max = key === "dossard" ? 25 : key === "nom" || key === "prenom" ? 80 : 200;
+      const v = key === "dossard" ? sanitizeSearch(input, max) : sanitizeText(input, max);
+      if (v === null || (required && !v)) throw new Error("Champ invalide : " + key);
       return v;
     };
     const rank = (key: string) => {

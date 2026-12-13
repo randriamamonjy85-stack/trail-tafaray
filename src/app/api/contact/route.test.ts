@@ -10,10 +10,12 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks
 vi.mock("@/lib/rate-limit-shared", () => ({
   clientIp: () => "test-ip",
   enforceLimits: mocks.enforceLimits,
+  RateLimitUnavailableError: class extends Error {},
 }));
 vi.mock("@/lib/notify", () => ({ sendValidationEmail: mocks.sendMail }));
 
 import { POST } from "./route";
+import { RateLimitUnavailableError } from "@/lib/rate-limit-shared";
 
 const valid = { nom: " Aina Rabe ", email: " aina@example.com ", message: " Bonjour ! " };
 function request(body: unknown) {
@@ -36,6 +38,9 @@ describe("POST /api/contact", () => {
       { ...valid, email: "pas-un-email" },
       { ...valid, nom: "  " },
       { ...valid, message: "x".repeat(5001) },
+      { ...valid, nom: "x".repeat(81) },
+      { ...valid, message: "x".repeat(1501) },
+      { ...valid, website: "spam" },
       { ...valid, email: "a@example.com\nBcc:spam@example.com" },
     ]) {
       expect((await POST(request(body))).status).toBe(400);
@@ -43,9 +48,21 @@ describe("POST /api/contact", () => {
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
+  it("nettoie les balises et caractères de contrôle avant l'enregistrement", async () => {
+    const response = await POST(request({ ...valid, nom: "<b>Élodie</b>", message: "Bonjour\u0000<b> !</b>" }));
+    expect(response.status).toBe(200);
+    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ nom: "Élodie", message: "Bonjour !" }));
+  });
+
   it("refuse les messages au-delà de la limite", async () => {
     mocks.enforceLimits.mockResolvedValue(false);
     expect((await POST(request(valid))).status).toBe(429);
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("renvoie 503 lorsque le compteur partagé est indisponible", async () => {
+    mocks.enforceLimits.mockRejectedValue(new RateLimitUnavailableError());
+    expect((await POST(request(valid))).status).toBe(503);
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 

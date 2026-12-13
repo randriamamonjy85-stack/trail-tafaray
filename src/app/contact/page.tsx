@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sanitizeText } from "@/lib/sanitize";
 
 export default function ContactPage() {
   const [sending, setSending] = useState(false);
@@ -10,13 +11,19 @@ export default function ContactPage() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    const nom = sanitizeText(data.get("nom"), 80);
+    const message = sanitizeText(data.get("message"), 1500);
+    if (!nom || !message) {
+      setNotice({ text: "Vérifiez votre nom et votre message.", error: true });
+      return;
+    }
     setSending(true);
     setNotice(null);
     try {
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nom: data.get("nom"), email: data.get("email"), message: data.get("message") }),
+        body: JSON.stringify({ nom, email: data.get("email"), message, website: data.get("website") }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Envoi impossible.");
@@ -52,12 +59,16 @@ export default function ContactPage() {
         </div>
         <div className="premium-card rounded-3xl p-7 sm:p-8">
           <form className="space-y-4" onSubmit={handleSubmit}>
+            <div aria-hidden="true" className="absolute -left-[10000px]">
+              <label htmlFor="contact-website">Site web</label>
+              <input id="contact-website" name="website" tabIndex={-1} autoComplete="off" />
+            </div>
             <label className="sr-only" htmlFor="contact-nom">Nom</label>
-            <input id="contact-nom" name="nom" placeholder="Nom" maxLength={120} required className="w-full border border-stone-200 bg-white/80 rounded-xl px-4 py-3.5 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-[rgba(183,121,61,0.15)] focus:border-[#b7793d]" />
+            <input id="contact-nom" name="nom" placeholder="Nom" maxLength={80} required className="w-full border border-stone-200 bg-white/80 rounded-xl px-4 py-3.5 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-[rgba(183,121,61,0.15)] focus:border-[#b7793d]" />
             <label className="sr-only" htmlFor="contact-email">E-mail</label>
             <input id="contact-email" name="email" type="email" placeholder="Email" maxLength={254} required className="w-full border border-stone-200 bg-white/80 rounded-xl px-4 py-3.5 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-[rgba(183,121,61,0.15)] focus:border-[#b7793d]" />
             <label className="sr-only" htmlFor="contact-message">Message</label>
-            <textarea id="contact-message" name="message" placeholder="Message" rows={5} maxLength={5000} required className="w-full border border-stone-200 bg-white/80 rounded-xl px-4 py-3.5 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-[rgba(183,121,61,0.15)] focus:border-[#b7793d] resize-y" />
+            <textarea id="contact-message" name="message" placeholder="Message" rows={5} maxLength={1500} required className="w-full border border-stone-200 bg-white/80 rounded-xl px-4 py-3.5 text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-[rgba(183,121,61,0.15)] focus:border-[#b7793d] resize-y" />
             <button type="submit" disabled={sending} className="bg-gradient-to-r from-[#b7793d] to-[#d9a441] text-[#0f1b2d] px-7 py-3 rounded-full font-semibold hover:brightness-110 transition shadow-lg shadow-black/10 disabled:opacity-60">
               {sending ? "Envoi…" : "Envoyer"}
             </button>

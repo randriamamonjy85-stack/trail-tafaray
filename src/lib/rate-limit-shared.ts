@@ -49,17 +49,25 @@ export async function consumeRateLimit(
           };
         }
       }
-    } catch {
-      /* migration absente ou réseau : repli mémoire */
+      console.error("[rate-limit] compteur partagé indisponible", error ?? "réponse invalide");
+    } catch (error) {
+      console.error("[rate-limit] compteur partagé indisponible", error);
     }
   }
   const mem = rateLimit(bucket, limit, windowMs);
   return { ok: mem.ok, remaining: mem.remaining, backend: "memory" };
 }
 
+export class RateLimitUnavailableError extends Error {
+  constructor() {
+    super("Compteur partagé indisponible");
+  }
+}
+
 export async function enforceLimits(
   supabase: SupabaseClient | null,
-  checks: { prefix: string; raw: string; limit: number; windowMs: number }[]
+  checks: { prefix: string; raw: string; limit: number; windowMs: number }[],
+  requireShared = false
 ): Promise<boolean> {
   for (const c of checks) {
     const r = await consumeRateLimit(
@@ -68,12 +76,17 @@ export async function enforceLimits(
       c.limit,
       c.windowMs
     );
+    if (requireShared && r.backend !== "supabase") throw new RateLimitUnavailableError();
     if (!r.ok) return false;
   }
   return true;
 }
 
 export function clientIp(request: Request): string {
+  if (process.env.VERCEL) {
+    const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelIp) return vercelIp.slice(0, 80);
+  }
   const xff = request.headers.get("x-forwarded-for");
   if (xff) {
     const first = xff.split(",")[0]?.trim();

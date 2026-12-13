@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => ({
   computeCategory: vi.fn(() => "SEH"),
 }));
 vi.mock("@/lib/supabase/require-admin", () => ({ requireAdminSession: vi.fn() }));
-vi.mock("@/lib/rate-limit", () => ({ rateLimit: () => ({ ok: true }) }));
+vi.mock("@/lib/rate-limit-shared", () => ({
+  clientIp: () => "test-ip",
+  enforceLimits: vi.fn(async () => true),
+  RateLimitUnavailableError: class extends Error {},
+}));
 vi.mock("@/lib/categories-engine", () => ({
   parseDateNaissance: () => ({ year: 1990, month: 1, day: 1 }),
   computeCategory: mocks.computeCategory,
@@ -35,6 +39,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "./route";
+import { enforceLimits, RateLimitUnavailableError } from "@/lib/rate-limit-shared";
 
 function request(prixCourseAffiche: number, course = "Trail Découverte", courseId?: string) {
   return new Request("http://localhost/api/inscriptions", {
@@ -50,6 +55,7 @@ function request(prixCourseAffiche: number, course = "Trail Découverte", course
 describe("tarif de l'inscription", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(enforceLimits).mockResolvedValue(true);
     mocks.course = { data: { nom: "Trail Découverte", tarif: 0, type_epreuve: "RUN", tee_shirt: true }, error: null };
     mocks.insert.mockResolvedValue({ error: null });
   });
@@ -113,6 +119,28 @@ describe("tarif de l'inscription", () => {
   it("refuse une course renommée pendant la saisie", async () => {
     mocks.course.data!.nom = "Nouveau nom";
     expect((await POST(request(0, "Ancien nom", "3152864c-441b-47dc-9eb3-8db6063d6c92"))).status).toBe(409);
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("refuse le piège et les champs trop longs avant l'enregistrement", async () => {
+    for (const changes of [{ website: "bot" }, { nom: "x".repeat(81) }, { telephone: "1".repeat(26) }, { organisation: "x".repeat(81) }]) {
+      const body = await request(0).json();
+      const response = await POST(new Request("http://localhost/api/inscriptions", { method: "POST", body: JSON.stringify({ ...body, ...changes }) }));
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("nettoie le nom et le club avant l'enregistrement", async () => {
+    const body = await request(0).json();
+    const response = await POST(new Request("http://localhost/api/inscriptions", { method: "POST", body: JSON.stringify({ ...body, nom: "<b>Rabe</b>", organisation: "Club\u0000" }) }));
+    expect(response.status).toBe(200);
+    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ nom: "Rabe", organisation: "Club" }));
+  });
+
+  it("refuse les inscriptions si le compteur partagé est indisponible", async () => {
+    vi.mocked(enforceLimits).mockRejectedValue(new RateLimitUnavailableError());
+    expect((await POST(request(0))).status).toBe(503);
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { findActiveCourse, parseActiveCourses, type ActiveCourse } from "@/lib/courses";
+import { sanitizeText } from "@/lib/sanitize";
 import {
   formatDateInput,
   parseDateNaissance,
@@ -284,7 +285,7 @@ function InscriptionForm() {
     return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
   }, [form.dateNaissance]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (coursesError || setupError || !selectedCourse) {
       alert("Vérifiez la disponibilité et le tarif de la course.");
@@ -306,6 +307,16 @@ function InscriptionForm() {
       alert("Adresse e-mail invalide.");
       return;
     }
+    const nom = sanitizeText(form.nom, 80);
+    const prenom = sanitizeText(form.prenom, 80);
+    const organisation = sanitizeText(form.organisation, 80);
+    const telephone = sanitizeText(form.telephone, 25);
+    const telephoneUrgence = sanitizeText(form.telephoneUrgence, 25);
+    if (!nom || !prenom || organisation === null || !telephone || telephoneUrgence === null) {
+      alert("Vérifiez les noms, le club et les numéros de téléphone.");
+      return;
+    }
+    const website = new FormData(e.currentTarget).get("website");
     setLoading(true);
     try {
       const res = await fetch("/api/inscriptions", {
@@ -313,6 +324,7 @@ function InscriptionForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          nom, prenom, organisation, telephone, telephoneUrgence, website,
           courseId: selectedCourse.id,
           prixCourseAffiche: totals.prixCourse,
           placesNavette: form.navette === "Oui" ? form.placesNavette : 0,
@@ -454,6 +466,10 @@ function InscriptionForm() {
         </header>
 
         <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+          <div aria-hidden="true" className="absolute -left-[10000px]">
+            <label htmlFor="inscription-website">Site web</label>
+            <input id="inscription-website" name="website" tabIndex={-1} autoComplete="off" />
+          </div>
           {(coursesError || setupError) && <p role="alert" className="text-sm text-red-700">{setupError || coursesError}</p>}
         <Section title="1. Informations personnelles" titleMg="1. Mombamombanao">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -461,6 +477,7 @@ function InscriptionForm() {
               <input
                 className={inputCls}
                 value={form.nom}
+                maxLength={80}
                 onChange={(e) => set("nom", e.target.value)}
                 required
               />
@@ -469,6 +486,7 @@ function InscriptionForm() {
               <input
                 className={inputCls}
                 value={form.prenom}
+                maxLength={80}
                 onChange={(e) => set("prenom", e.target.value)}
                 required
               />
@@ -534,6 +552,7 @@ function InscriptionForm() {
               <input
                 className={inputCls}
                 value={form.telephone}
+                maxLength={25}
                 onChange={(e) => set("telephone", e.target.value)}
                 required
               />
@@ -613,6 +632,7 @@ function InscriptionForm() {
             <input
               className={inputCls}
               value={form.organisation}
+              maxLength={80}
               onChange={(e) => set("organisation", e.target.value)}
             />
           </Field>
@@ -644,6 +664,7 @@ function InscriptionForm() {
               <input
                 className={inputCls}
                 value={form.contactUrgence}
+                maxLength={80}
                 onChange={(e) => set("contactUrgence", e.target.value)}
               />
             </Field>
@@ -651,6 +672,7 @@ function InscriptionForm() {
               <input
                 className={inputCls}
                 value={form.telephoneUrgence}
+                maxLength={25}
                 onChange={(e) => set("telephoneUrgence", e.target.value)}
               />
             </Field>

@@ -7,13 +7,15 @@ import {
   parseDateNaissance,
   type CategoryRule,
 } from "@/lib/categories-engine";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, enforceLimits, RateLimitUnavailableError } from "@/lib/rate-limit-shared";
+import { sanitizeText } from "@/lib/sanitize";
 
-function sanitizeText(v: unknown, max = 200): string {
-  return String(v ?? "")
-    .trim()
-    .slice(0, max)
-    .replace(/[\u0000-\u001F]/g, "");
+class InvalidInputError extends Error {}
+
+function field(value: unknown, max: number): string {
+  const clean = sanitizeText(value, max);
+  if (clean === null) throw new InvalidInputError();
+  return clean;
 }
 
 function isValidEmail(email: string): boolean {
@@ -69,20 +71,53 @@ export async function GET() {
 /** POST : public (inscription) — montants et catégorie recalculés côté serveur */
 export async function POST(request: Request) {
   try {
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      request.headers.get("x-real-ip") ||
-      "unknown";
-    const rl = rateLimit(`inscription:${ip}`, 6, 60_000);
-    if (!rl.ok) {
+    const supabase = createAdminClient();
+    const ip = clientIp(request);
+    if (!await enforceLimits(supabase, [
+      { prefix: "inscription-ip-min", raw: ip, limit: 6, windowMs: 60_000 },
+      { prefix: "inscription-ip-hour", raw: ip, limit: 30, windowMs: 3_600_000 },
+    ], true)) {
       return NextResponse.json(
         { success: false, error: "Trop de tentatives. Réessayez dans une minute." },
         { status: 429 }
       );
     }
 
-    const body = await request.json();
-    const supabase = createAdminClient();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw, "utf8") > 20_000) {
+      return NextResponse.json({ success: false, error: "Données trop volumineuses." }, { status: 413 });
+    }
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      throw new InvalidInputError();
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        (body.website != null && body.website !== "")) throw new InvalidInputError();
+
+    const prenom = field(body.prenom, 80);
+    const nom = field(body.nom, 80);
+    const dateNaissance = field(body.dateNaissance, 20);
+    const genre = field(body.genre, 20);
+    const nationalite = field(body.nationalite, 80);
+    const email = field(body.email, 150);
+    if (typeof body.email === "string" && /[\u0000-\u001f\u007f-\u009f]/.test(body.email)) throw new InvalidInputError();
+    const telephone = field(body.telephone, 25);
+    const adresse = field(body.adresse, 250);
+    const organisation = field(body.organisation, 80);
+    const courseInput = field(body.course, 200);
+    const courseId = body.courseId;
+    const contactUrgence = field(body.contactUrgence, 80);
+    const telephoneUrgence = field(body.telephoneUrgence, 25);
+    const numeroIdentite = field(body.numeroIdentite, 80);
+    const operateur = field(body.operateur, 40);
+    const referencePaiement = field(body.referencePaiement, 80);
+    const navette = body.navette === "Oui" ? "Oui" : "Non";
+    let placesNavette = Math.max(0, Math.min(20, Number(body.placesNavette) || 0));
+    if (navette === "Non") placesNavette = 0;
+    if (navette === "Oui" && placesNavette < 1) placesNavette = 1;
+    let tailleTee = field(body.tailleTee, 10);
 
     // Inscriptions ouvertes ?
     const { data: settings } = await supabase
@@ -97,29 +132,6 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
-
-    const prenom = sanitizeText(body.prenom, 100);
-    const nom = sanitizeText(body.nom, 100);
-    const dateNaissance = sanitizeText(body.dateNaissance, 20);
-    const genre = sanitizeText(body.genre, 20);
-    const nationalite = sanitizeText(body.nationalite, 80);
-    const email = sanitizeText(body.email, 150);
-    const telephone = sanitizeText(body.telephone, 40);
-    const adresse = sanitizeText(body.adresse, 250);
-    const organisation = sanitizeText(body.organisation, 150);
-    const courseInput = typeof body.course === "string" ? body.course : "";
-    const courseId = body.courseId;
-    const contactUrgence = sanitizeText(body.contactUrgence, 100);
-    const telephoneUrgence = sanitizeText(body.telephoneUrgence, 40);
-    const numeroIdentite = sanitizeText(body.numeroIdentite, 80);
-    const operateur = sanitizeText(body.operateur, 40);
-    const referencePaiement = sanitizeText(body.referencePaiement, 80);
-    const navette = body.navette === "Oui" ? "Oui" : "Non";
-    let placesNavette = Math.max(0, Math.min(20, Number(body.placesNavette) || 0));
-    if (navette === "Non") placesNavette = 0;
-    if (navette === "Oui" && placesNavette < 1) placesNavette = 1;
-
-    let tailleTee = sanitizeText(body.tailleTee, 10);
 
     if (body.acceptReglement !== true && body.acceptReglement !== "true" && body.acceptReglement !== 1) {
       return NextResponse.json(
@@ -301,7 +313,14 @@ export async function POST(request: Request) {
       montantTotal,
       message: "Inscription enregistrée en statut En attente",
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof InvalidInputError) {
+      return NextResponse.json({ success: false, error: "Données invalides ou trop longues." }, { status: 400 });
+    }
+    if (error instanceof RateLimitUnavailableError) {
+      return NextResponse.json({ success: false, error: "Inscription temporairement indisponible. Réessayez plus tard." }, { status: 503 });
+    }
+    console.error("[inscriptions] erreur", error);
     return NextResponse.json(
       { success: false, error: "Erreur lors de l'enregistrement" },
       { status: 500 }

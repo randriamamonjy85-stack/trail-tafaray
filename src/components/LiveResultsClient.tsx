@@ -314,20 +314,20 @@ export default function LiveResultsClient() {
           )}
           <p className="mb-1 text-xs text-stone-500">{arrivesFiltres.length} arrivé{arrivesFiltres.length > 1 ? "s" : ""} affiché{arrivesFiltres.length > 1 ? "s" : ""}</p>
           <p className="mb-1 text-xs text-stone-500 lg:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
-          <div role="region" aria-label="Classement en direct, défilement du tableau" tabIndex={0} className="overflow-x-auto overscroll-x-contain bg-white rounded-2xl border border-stone-200">
+          <div role="region" aria-label="Classement en direct, défilement du tableau" tabIndex={0} className="max-lg:overflow-x-auto overflow-x-clip relative z-10 bg-white rounded-2xl border border-stone-200">
             <table className="w-full min-w-[900px] table-fixed border-collapse text-[13px] leading-[16px] text-left">
               <colgroup>
                 <col className="w-[64px]" /><col className="w-[80px]" /><col className="w-auto" /><col className="w-[150px]" />
                 <col className="w-[85px]" /><col className="w-[95px]" /><col className="w-[85px]" /><col className="w-[85px]" /><col className="w-[85px]" />
               </colgroup>
-              <thead className="text-stone-700">
+              <thead className="text-stone-700 z-30 bg-[#f8fafc]">
                 <tr>
                   {["Rang", "Dossard", "Participant", "Course", "Catégorie", "Temps", "Allure", "Rang H/F", "Rang Cat."].map((label) => (
                     <th key={label} scope="col" className="sticky top-0 lg:top-[73px] z-30 whitespace-nowrap bg-[#f8fafc] shadow-[0_1px_0_#e2e8f0] px-[3px] sm:px-[6px] py-[7px]">{label}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="relative z-10">
                 {arrivesFiltres.length === 0 ? (
                   <tr><td colSpan={9} className="p-8 text-center text-stone-500">Aucun arrivé ne correspond à votre recherche.</td></tr>
                 ) : arrivesFiltres.map((r, index) => {
@@ -350,7 +350,7 @@ export default function LiveResultsClient() {
             </table>
           </div>
 
-          {recherche.trim() !== "" && enCoursePresent && (
+          {panneauVisible && (
             <div className="mt-2 rounded-2xl border border-amber-200 bg-[#fffbeb] p-3">
               <p className="mb-1 text-xs font-semibold text-[#92400e]">
                 Coureur{enCourseFiltres.length > 1 ? "s" : ""} inscrit{enCourseFiltres.length > 1 ? "s" : ""} non encore arrivé{enCourseFiltres.length > 1 ? "s" : ""}

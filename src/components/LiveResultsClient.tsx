@@ -148,17 +148,8 @@ export default function LiveResultsClient() {
   const [maintenant, setMaintenant] = useState(() => Date.now());
 
   const charger = useCallback(async () => {
-    const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!base) {
-      setErreur("Configuration Supabase manquante.");
-      setChargementInitial(false);
-      return;
-    }
     try {
-      const reponse = await fetch(
-        `${base}/storage/v1/object/public/certificats/live/results.json?t=${Date.now()}`,
-        { cache: "no-store" }
-      );
+      const reponse = await fetch("/api/live-results", { cache: "no-store" });
       if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
       const json: unknown = await reponse.json();
       setDonnees(normaliserDonnees(json));

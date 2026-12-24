@@ -37,6 +37,7 @@ create table if not exists site_settings (
   id integer primary key default 1,
   inscriptions_ouvertes boolean default true,
   resultats_visibles boolean default false,
+  live_visible boolean default true,
   partenaires_visibles boolean default true,
   actualites_visibles boolean default true,
   hero_titre text default 'Trail Tafaray',

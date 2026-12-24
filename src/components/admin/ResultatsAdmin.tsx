@@ -48,6 +48,36 @@ export default function ResultatsAdmin({ openCertificats, importing, visible }: 
         <a href="/resultats" target="_blank" rel="noopener noreferrer" className="text-[#A1532D] underline">Voir les résultats</a>
         <button type="button" onClick={openCertificats} className="text-[#A1532D] underline">Mettre à jour le pack</button>
         <button type="button" onClick={refresh} className="text-[#A1532D] underline">Actualiser</button>
+        <button
+          type="button"
+          onClick={() => {
+            if (!window.confirm("Voulez-vous vraiment réinitialiser les résultats Live ?")) return;
+            fetch("/api/admin/live/reset", { method: "POST" })
+              .then((r) => r.json())
+              .then((d) => {
+                if (d.ok) refresh();
+                else alert(d.error || "Erreur");
+              });
+          }}
+          className="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600"
+        >
+          Réinitialiser les résultats Live
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (!window.confirm("Voulez-vous vraiment supprimer tous les résultats publiés ?")) return;
+            fetch("/api/admin/resultats/reset", { method: "POST" })
+              .then((r) => r.json())
+              .then((d) => {
+                if (d.ok) refresh();
+                else alert(d.error || "Erreur");
+              });
+          }}
+          className="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600"
+        >
+          Supprimer les résultats
+        </button>
       </div>
     </div>
   );

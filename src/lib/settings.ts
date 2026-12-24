@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 export type SiteSettings = {
   inscriptions_ouvertes: boolean;
   resultats_visibles: boolean;
+  live_visible: boolean;
   partenaires_visibles: boolean;
   actualites_visibles: boolean;
   hero_titre: string;
@@ -37,6 +38,7 @@ export type SiteSettings = {
 const defaults: SiteSettings = {
   inscriptions_ouvertes: true,
   resultats_visibles: false,
+  live_visible: true,
   partenaires_visibles: true,
   actualites_visibles: true,
   hero_titre: "Trail Tafaray",

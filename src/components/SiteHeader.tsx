@@ -16,7 +16,7 @@ const links = [
   { href: "/contact", label: "Contact" },
 ];
 
-export default function SiteHeader() {
+export default function SiteHeader({ liveVisible }: { liveVisible?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -39,15 +39,18 @@ export default function SiteHeader() {
           </a>
 
           <nav className="hidden lg:flex items-center gap-7 text-sm">
-            {links.map((l) => (
-              <a
-                key={l.href}
-                href={l.href}
-                className="text-stone-200/90 hover:text-white transition-colors relative after:absolute after:left-0 after:-bottom-1.5 after:h-px after:w-0 after:bg-[#d9a441] hover:after:w-full after:transition-all"
-              >
-                {l.label}
-              </a>
-            ))}
+            {links.map((l) => {
+              if (l.href === "/live" && liveVisible === false) return null;
+              return (
+                <a
+                  key={l.href}
+                  href={l.href}
+                  className="text-stone-200/90 hover:text-white transition-colors relative after:absolute after:left-0 after:-bottom-1.5 after:h-px after:w-0 after:bg-[#d9a441] hover:after:w-full after:transition-all"
+                >
+                  {l.label}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -75,16 +78,19 @@ export default function SiteHeader() {
 
       {open && (
         <div className="lg:hidden border-t border-white/10 bg-[#0f1b2d]/95 backdrop-blur-xl px-4 py-3 space-y-1">
-          {links.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className="block py-2.5 text-stone-200 hover:text-white font-medium"
-              onClick={() => setOpen(false)}
-            >
-              {l.label}
-            </a>
-          ))}
+          {links.map((l) => {
+            if (l.href === "/live" && liveVisible === false) return null;
+            return (
+              <a
+                key={l.href}
+                href={l.href}
+                className="block py-2.5 text-stone-200 hover:text-white font-medium"
+                onClick={() => setOpen(false)}
+              >
+                {l.label}
+              </a>
+            );
+          })}
           <a
             href="/inscription"
             className="block mt-3 text-center bg-gradient-to-r from-[#b7793d] to-[#d9a441] text-[#0f1b2d] py-2.5 rounded-full font-semibold"

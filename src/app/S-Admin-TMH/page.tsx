@@ -55,6 +55,7 @@ type Settings = {
   id: number;
   inscriptions_ouvertes: boolean;
   resultats_visibles: boolean;
+  live_visible: boolean;
   partenaires_visibles: boolean;
   actualites_visibles: boolean;
   hero_titre: string;
@@ -82,6 +83,7 @@ const emptySettings: Settings = {
   id: 1,
   inscriptions_ouvertes: true,
   resultats_visibles: false,
+  live_visible: true,
   partenaires_visibles: true,
   actualites_visibles: true,
   hero_titre: "Trail Tafaray",
@@ -987,6 +989,7 @@ export default function AdminPage() {
             [
               ["inscriptions_ouvertes", "Inscriptions ouvertes"],
               ["resultats_visibles", "Résultats visibles"],
+              ["live_visible", "Live"],
               ["partenaires_visibles", "Partenaires visibles"],
               ["actualites_visibles", "Actualités visibles"],
             ] as const

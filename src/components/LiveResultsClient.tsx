@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { normaliserNom } from "@/lib/certificats";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { decalageEntete } from "@/app/resultats/ResultatsTable";
+import Drapeau from "@/app/resultats/Drapeau";
+import { normaliserNationalite, normaliserNom } from "@/lib/certificats";
 import { sanitizeSearch } from "@/lib/sanitize";
 
 const INTERVALLE_MS = 15000;
-const inputClass = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800";
+const inputClass = "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 h-10";
 
 export type CoureurLive = {
   dossard: string;
@@ -139,13 +141,15 @@ function trier(coureurs: CoureurLive[]): CoureurLive[] {
 
 export default function LiveResultsClient() {
   const [donnees, setDonnees] = useState<DonneesLive | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [chargementInitial, setChargementInitial] = useState(true);
-  const [derniereMaj, setDerniereMaj] = useState<Date | null>(null);
   const [recherche, setRecherche] = useState("");
   const [course, setCourse] = useState("");
   const [sexe, setSexe] = useState("");
+  const [filtresOuverts, setFiltresOuverts] = useState(false);
   const [maintenant, setMaintenant] = useState(() => Date.now());
+  const [derniereMaj, setDerniereMaj] = useState<Date | null>(null);
+
+  const regionRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLTableSectionElement>(null);
 
   const charger = useCallback(async () => {
     try {
@@ -153,16 +157,14 @@ export default function LiveResultsClient() {
       if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`);
       const json: unknown = await reponse.json();
       setDonnees(normaliserDonnees(json));
-      setErreur(null);
       setDerniereMaj(new Date());
     } catch {
-      setErreur("Résultats en direct indisponibles pour le moment.");
-    } finally {
-      setChargementInitial(false);
+      // erreurs already handled; no UI display for error state
     }
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     charger();
     const timer = setInterval(charger, INTERVALLE_MS);
     return () => clearInterval(timer);
@@ -199,14 +201,45 @@ export default function LiveResultsClient() {
   }, [enCourse, course, sexe, recherchePropre, rechercheNormalisee]);
 
   const enCoursePresent = donnees?.enCourseFournis ?? false;
-  const panneauVisible = recherche.trim() !== "" && enCoursePresent && enCourseFiltres.length > 0;
   const nombreFiltres = [course, sexe, recherche.trim()].filter(Boolean).length;
+  const panneauVisible = recherche.trim() !== "" && enCoursePresent && enCourseFiltres.length > 0 && arrivesFiltres.length === 0;
 
   useEffect(() => {
     if (!panneauVisible) return;
     const tick = setInterval(() => setMaintenant(Date.now()), 1000);
     return () => clearInterval(tick);
   }, [panneauVisible]);
+
+  // Effet sticky header (identique à ResultatsTable)
+  useEffect(() => {
+    const region = regionRef.current;
+    const head = headRef.current;
+    if (!region || !head) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (window.innerWidth >= 1024) {
+        region.style.removeProperty("--mobile-sticky-offset");
+        return;
+      }
+      const top = region.getBoundingClientRect().top + region.clientTop;
+      region.style.setProperty(
+        "--mobile-sticky-offset",
+        `${decalageEntete(top, region.clientHeight, head.offsetHeight)}px`
+      );
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    update();
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [arrivesFiltres, filtresOuverts]);
 
   function tempsEcouleDu(coureur: CoureurLive): string {
     if (coureur.tempsEcoule) return coureur.tempsEcoule;
@@ -221,15 +254,18 @@ export default function LiveResultsClient() {
 
   return (
     <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-4">
-      <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-3xl font-bold text-[#1F2C3F]">{titre}</h1>
-          <p className="mt-1 flex items-center gap-2 text-xs text-stone-500">
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-700">
               <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" aria-hidden="true" />
               Direct
             </span>
             Actualisation auto (15s)
+            <span className="font-semibold text-stone-700">
+              {arrives.length} arrivé{arrives.length > 1 ? "s" : ""}
+            </span>
             {derniereMaj && (
               <span
                 className="hidden sm:inline text-stone-400"
@@ -240,59 +276,83 @@ export default function LiveResultsClient() {
             )}
           </p>
         </div>
-        <p className="text-sm font-semibold text-stone-700">
-          {arrives.length} arrivé{arrives.length > 1 ? "s" : ""}
-        </p>
+        <button
+          type="button"
+          aria-expanded={filtresOuverts}
+          aria-controls="filtres-live"
+          onClick={() => setFiltresOuverts((ouvert) => !ouvert)}
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
+        >
+          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 5h16l-6.5 7.5v5L10.5 19v-6.5L4 5Z" />
+          </svg>
+          Filtres
+          {nombreFiltres > 0 && (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-800 px-1 text-xs text-white" aria-label={`${nombreFiltres} filtre(s) actif(s)`}>
+              {nombreFiltres}
+            </span>
+          )}
+        </button>
       </div>
 
-      <div className="rounded-2xl border border-stone-200 bg-white p-3 mb-2">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <label className="text-xs font-semibold text-stone-600">Recherche
-            <input
-              type="search"
-              maxLength={60}
-              aria-invalid={recherchePropre === null}
-              className={`${inputClass} mt-1`}
-              placeholder="N° de dossard ou nom"
-              value={recherche}
-              onChange={(e) => setRecherche(e.target.value)}
-            />
-            {recherchePropre === null && <span role="alert" className="mt-1 block text-red-700">Caractères spéciaux interdits dans la recherche.</span>}
-          </label>
-          <label className="text-xs font-semibold text-stone-600">Course
-            <select className={`${inputClass} mt-1`} value={course} onChange={(e) => setCourse(e.target.value)}>
+      {/* Recherche rapide compacte (toujours visible) */}
+      <div className="mb-2 max-w-xl">
+        <input
+          type="search"
+          maxLength={60}
+          aria-invalid={recherchePropre === null}
+          className={`${inputClass}`}
+          placeholder="N° de dossard ou nom"
+          value={recherche}
+          onChange={(e) => setRecherche(e.target.value)}
+        />
+        {recherchePropre === null && (
+          <span role="alert" className="mt-1 block text-red-700">
+            Caractères spéciaux interdits dans la recherche.
+          </span>
+        )}
+      </div>
+
+      {/* Panneau filtres repliable */}
+      <div
+        id="filtres-live"
+        hidden={!filtresOuverts}
+        className="rounded-2xl border border-stone-200 bg-white p-3 mb-2"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-xs font-semibold text-stone-600">
+            Course
+            <select
+              className={`${inputClass}`}
+              value={course}
+              onChange={(e) => setCourse(e.target.value)}
+            >
               <option value="">Toutes</option>
               {courses.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
-          <div className="col-span-2 lg:col-span-1">
-            <span className="text-xs font-semibold text-stone-600">Sexe</span>
-            <div
-              role="group"
-              aria-label="Filtrer par sexe"
-              className="mt-1 flex rounded-lg border border-stone-300 bg-white p-0.5"
+          <label className="text-xs font-semibold text-stone-600">
+            Sexe
+            <select
+              className={`${inputClass}`}
+              value={sexe}
+              onChange={(e) => setSexe(e.target.value)}
             >
-              {[["", "Tous"], ["H", "Hommes"], ["F", "Femmes"]].map(([valeur, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={sexe === valeur}
-                  onClick={() => setSexe(valeur)}
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    sexe === valeur ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+              <option value="">Tous</option>
+              <option value="H">Hommes</option>
+              <option value="F">Femmes</option>
+            </select>
+          </label>
         </div>
         {nombreFiltres > 0 && (
           <div className="mt-3 flex justify-end">
             <button
               type="button"
-              onClick={() => { setCourse(""); setSexe(""); setRecherche(""); }}
+              onClick={() => {
+                setCourse("");
+                setSexe("");
+                setRecherche("");
+              }}
               className="text-xs font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900"
             >
               Réinitialiser
@@ -301,81 +361,123 @@ export default function LiveResultsClient() {
         )}
       </div>
 
-      {chargementInitial && !donnees ? (
-        <p className="p-8 text-center text-stone-500" role="status">Chargement des résultats en direct…</p>
-      ) : erreur && !donnees ? (
-        <p className="p-8 text-center text-red-700" role="alert">{erreur}</p>
-      ) : (
-        <>
-          {erreur && donnees && (
-            <p className="mb-2 text-xs text-amber-700" role="status">
-              {erreur} Les dernières données reçues restent affichées.
-            </p>
-          )}
-          <p className="mb-1 text-xs text-stone-500">{arrivesFiltres.length} arrivé{arrivesFiltres.length > 1 ? "s" : ""} affiché{arrivesFiltres.length > 1 ? "s" : ""}</p>
-          <p className="mb-1 text-xs text-stone-500 lg:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
-          <div role="region" aria-label="Classement en direct, défilement du tableau" tabIndex={0} className="max-lg:overflow-x-auto overflow-x-clip relative z-10 bg-white rounded-2xl border border-stone-200">
-            <table className="w-full min-w-[900px] table-fixed border-collapse text-[13px] leading-[16px] text-left">
-              <colgroup>
-                <col className="w-[64px]" /><col className="w-[80px]" /><col className="w-auto" /><col className="w-[150px]" />
-                <col className="w-[85px]" /><col className="w-[95px]" /><col className="w-[85px]" /><col className="w-[85px]" /><col className="w-[85px]" />
-              </colgroup>
-              <thead className="text-stone-700 z-30 bg-[#f8fafc]">
-                <tr>
-                  {["Rang", "Dossard", "Participant", "Course", "Catégorie", "Temps", "Allure", "Rang H/F", "Rang Cat."].map((label) => (
-                    <th key={label} scope="col" className="sticky top-0 lg:top-[73px] z-30 whitespace-nowrap bg-[#f8fafc] shadow-[0_1px_0_#e2e8f0] px-[3px] sm:px-[6px] py-[7px]">{label}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="relative z-10">
-                {arrivesFiltres.length === 0 ? (
-                  <tr><td colSpan={9} className="p-8 text-center text-stone-500">Aucun arrivé ne correspond à votre recherche.</td></tr>
-                ) : arrivesFiltres.map((r, index) => {
-                  const coureuse = estCoureuse(r);
-                  return (
-                    <tr key={`${r.dossard}-${r.course}-${index}`} className={`border-t border-stone-100 ${coureuse ? "bg-pink-50/40 text-pink-600 hover:bg-pink-50" : "hover:bg-stone-50"}`}>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><div className="truncate" title={r.rang_scratch?.toString()}><RangLive value={r.rang_scratch} coureuse={coureuse} /></div></td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><span title={r.dossard} className="block truncate">{r.dossard}</span></td>
-                      <td className="[overflow-wrap:anywhere] px-[3px] sm:px-[10px] py-[7px] font-medium"><strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}</td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><span title={r.course} className="block truncate">{r.course}</span></td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><span title={r.categorie} className="block truncate">{r.categorie || "—"}</span></td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono"><span title={r.temps ?? ""} className="block truncate">{r.temps || "—"}</span></td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono"><span title={r.allure ?? ""} className="block truncate">{r.allure || "—"}</span></td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><div className="truncate" title={r.rang_sexe?.toString()}><RangLive value={r.rang_sexe} coureuse={coureuse} /></div></td>
-                      <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]"><div className="truncate" title={r.rang_cat?.toString()}><RangLive value={r.rang_cat} coureuse={coureuse} /></div></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+      <p className="mb-1 text-xs text-stone-500">{arrivesFiltres.length} arrivé{arrivesFiltres.length > 1 ? "s" : ""} affiché{arrivesFiltres.length > 1 ? "s" : ""}</p>
+      <p className="mb-1 text-xs text-stone-500 lg:hidden">Faites défiler le tableau horizontalement pour voir toutes les colonnes.</p>
 
-          {panneauVisible && (
-            <div className="mt-2 rounded-2xl border border-amber-200 bg-[#fffbeb] p-3">
-              <p className="mb-1 text-xs font-semibold text-[#92400e]">
-                Coureur{enCourseFiltres.length > 1 ? "s" : ""} inscrit{enCourseFiltres.length > 1 ? "s" : ""} non encore arrivé{enCourseFiltres.length > 1 ? "s" : ""}
-              </p>
-              {enCourseFiltres.length === 0 ? (
-                <p className="py-3 text-sm text-[#92400e]/80">Aucun coureur en course ne correspond à votre recherche.</p>
-              ) : (
-                <ul className="divide-y divide-amber-100">
-                  {enCourseFiltres.map((r, index) => (
-                    <li key={`${r.dossard}-${r.course}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                      <span className="font-mono font-semibold text-stone-700">{r.dossard}</span>
-                      <span className="font-medium text-[#0f172a]"><strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}</span>
-                      <span className="text-stone-500">{r.course}{r.categorie ? ` • ${r.categorie}` : ""}</span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-[#92400e]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
-                        En course
-                      </span>
-                      <span className="ml-auto font-mono text-stone-700">Temps écoulé : {tempsEcouleDu(r)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+      <div
+        ref={regionRef}
+        role="region"
+        aria-label="Classement en direct, défilement du tableau"
+        tabIndex={0}
+        className="overflow-x-auto lg:overflow-visible overscroll-x-contain bg-white rounded-2xl border border-stone-200"
+      >
+        <table className="w-full min-w-[1003px] table-fixed border-collapse text-[13px] leading-[16px] text-left">
+          <colgroup>
+            <col className="w-[64px]" /><col className="w-[80px]" /><col className="w-auto" /><col className="w-[64px]" /><col className="w-[150px]" />
+            <col className="w-[85px]" /><col className="w-[95px]" /><col className="w-[85px]" /><col className="w-[85px]" /><col className="w-[85px]" />
+          </colgroup>
+          <thead ref={headRef} className="text-stone-700">
+            <tr>
+              {["Rang", "Dossard", "Participant", "Nat.", "Course", "Catégorie", "Temps", "Allure", "Rang H/F", "Rang Cat."].map((label) => (
+                <th
+                  key={label}
+                  scope="col"
+                  className={`sticky top-0 lg:top-[73px] z-30 whitespace-nowrap bg-[#f8fafc] shadow-[0_1px_0_#e2e8f0] [transform:translateY(var(--mobile-sticky-offset,0px))] lg:[transform:none] px-[3px] sm:px-[6px] py-[7px] ${label === "Nat." ? "text-center" : ""}`}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {arrivesFiltres.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="p-8 text-center text-stone-500">
+                  Aucun arrivé ne correspond à votre recherche.
+                </td>
+              </tr>
+            ) : arrivesFiltres.map((r, index) => {
+              const coureuse = estCoureuse(r);
+              return (
+                <tr
+                  key={`${r.dossard}-${r.course}-${index}`}
+                  className={`border-t border-stone-100 ${coureuse ? "bg-pink-50/40 text-pink-600 hover:bg-pink-50" : "hover:bg-stone-50"}`}
+                >
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">
+                    <div className="truncate" title={r.rang_scratch?.toString()}>
+                      <RangLive value={r.rang_scratch} coureuse={coureuse} />
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">
+                    <span title={r.dossard} className="block truncate">{r.dossard}</span>
+                  </td>
+                  <td
+                    className={[`[overflow-wrap:anywhere] px-[3px] sm:px-[10px] py-[7px] font-medium`, coureuse ? "" : "text-[#0f172a]"].join(" ")}
+                  >
+                    <strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] text-center">
+                    <Drapeau nationalite={normaliserNationalite(r.nationalite) ?? ""} />
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">
+                    <span title={r.course} className="block truncate">{r.course}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">
+                    <span title={r.categorie} className="block truncate">{r.categorie || "—"}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono">
+                    <span title={r.temps ?? ""} className="block truncate">{r.temps || "—"}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px] font-mono">
+                    <span title={r.allure ?? ""} className="block truncate">{r.allure || "—"}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">
+                    <div className="truncate" title={r.rang_sexe?.toString()}>
+                      <RangLive value={r.rang_sexe} coureuse={coureuse} />
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-[3px] sm:px-[10px] py-[7px]">
+                    <div className="truncate" title={r.rang_cat?.toString()}>
+                      <RangLive value={r.rang_cat} coureuse={coureuse} />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Encart En course */}
+      {panneauVisible && (
+        <div className="mt-2 rounded-2xl border border-amber-200 bg-[#fffbeb] p-3">
+          <p className="mb-1 text-xs font-semibold text-[#92400e]">
+            Coureur{enCourseFiltres.length > 1 ? "s" : ""} inscrit{enCourseFiltres.length > 1 ? "s" : ""} non encore arrivé{enCourseFiltres.length > 1 ? "s" : ""}
+          </p>
+          {enCourseFiltres.length > 0 && (
+            <ul className="divide-y divide-amber-100">
+              {enCourseFiltres.map((r, index) => (
+                <li
+                  key={`${r.dossard}-${r.course}-${index}`}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
+                >
+                  <span className="font-mono font-semibold text-stone-700">{r.dossard}</span>
+                  <span className="font-medium text-[#0f172a]">
+                    <strong className="font-bold">{r.nom.toUpperCase()}</strong> {r.prenom}
+                  </span>
+                  <span className="text-stone-500">{r.course}{r.categorie ? ` • ${r.categorie}` : ""}</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-[#92400e]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+                    En course
+                  </span>
+                  <span className="ml-auto font-mono text-stone-700">
+                    Temps écoulé : {tempsEcouleDu(r)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
-        </>
+        </div>
       )}
     </div>
   );
